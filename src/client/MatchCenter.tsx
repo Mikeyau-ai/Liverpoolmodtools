@@ -56,9 +56,9 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
     // match centre scrolls as one page with the tab bar pinned, so tabs get the full height.
     <div className={`h-full ${compact ? 'flex flex-col' : 'overflow-y-auto'}`}>
       {/* Score header */}
-      <header className="relative overflow-hidden px-3 pb-3 pt-2 text-white">
+      <header className="relative overflow-hidden px-3 py-1.5 text-white">
         <BannerBackdrop home={card.home} away={card.away} />
-        <div className="relative mb-2 flex items-center justify-between text-[11px] opacity-90">
+        <div className="relative mb-1 flex items-center justify-between text-[11px] opacity-90">
           {props.onBack ? (
             <button onClick={props.onBack} className="rounded px-1 font-semibold hover:bg-white/10">
               ‹ Scoreboard
@@ -91,6 +91,9 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
       {card.state !== 'pre' && data.prediction.home + data.prediction.draw + data.prediction.away > 0 && (
         <div className="border-b border-gray-200 px-3 py-2 dark:border-white/10">
           <PredictionResult p={data.prediction} />
+          <p className="text-right">
+            <VoteCount p={data.prediction} />
+          </p>
         </div>
       )}
 
@@ -105,7 +108,7 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`flex-1 whitespace-nowrap px-3 py-2 font-semibold ${
+            className={`flex-1 whitespace-nowrap font-semibold ${compact ? 'px-1 py-1' : 'px-3 py-2'} ${
               tab === t ? 'border-b-2 border-lfc text-lfc' : 'text-gray-500 dark:text-gray-400'
             }`}
           >
@@ -113,7 +116,7 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
           </button>
         ))}
       </nav>
-      <main className={`flex-1 p-3 text-sm ${compact ? 'min-h-0 overflow-hidden' : ''}`}>
+      <main className={`flex-1 p-3 text-sm ${compact ? 'min-h-0 overflow-hidden pt-2' : ''}`}>
         {tab === 'Summary' && <FeedList items={data.summary} empty="No key moments yet." />}
         {tab === 'Feed' && <PagedFeed items={data.feed} />}
         {tab === 'Stats' && <StatsTab data={data} />}
@@ -150,7 +153,7 @@ function TeamCol({ team }: { team: MatchCenterResponse['card']['home'] }) {
       <span className={`drop-shadow-[0_3px_6px_rgba(0,0,0,.6)] ${tint}`}>
         <TeamBadge team={team} size="xl" />
       </span>
-      <span className="text-xs font-bold leading-tight">{team.name}</span>
+      <span className="line-clamp-2 w-full break-words text-xs font-bold leading-tight">{team.name}</span>
     </div>
   );
 }
@@ -164,7 +167,7 @@ function ThreadLinks({ threads }: { threads: MatchCenterResponse['card']['thread
   ].filter((l): l is [string, string] => Boolean(l[1]));
   if (!links.length) return null;
   return (
-    <div className="mt-2 flex justify-center gap-2">
+    <div className="mt-1 flex justify-center gap-2">
       {links.map(([label, url]) => (
         <button
           key={label}
@@ -226,19 +229,23 @@ function PreMatchBar(props: {
       <div className="flex items-center justify-between gap-2 text-xs">
         <span>
           <span className="font-bold">{scoreMode ? 'Predict the score' : 'Who wins?'}</span>{' '}
-          <span className="text-[11px] text-gray-500">
+          {/* Once you've voted, the vote count needs this room on phones. */}
+          <span className={`text-[11px] text-gray-500 ${showResult && !p.locked ? 'hidden sm:inline' : ''}`}>
             {p.locked ? 'Closed' : scoreMode ? 'Exact = 3 pts · result = 1' : 'Closes 5 min before kick-off'}
           </span>
         </span>
-        <button
-          disabled={busy || !loggedIn}
-          onClick={() => void toggleRemind()}
-          className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-50 ${
-            reminded ? 'bg-lfc text-white' : 'border border-gray-300 dark:border-white/20'
-          }`}
-        >
-          {reminded ? '🔔 Reminder set' : '🔔 Remind me'}
-        </button>
+        <span className="flex shrink-0 items-center gap-2">
+          <button
+            disabled={busy || !loggedIn}
+            onClick={() => void toggleRemind()}
+            className={`rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-50 ${
+              reminded ? 'bg-lfc text-white' : 'border border-gray-300 dark:border-white/20'
+            }`}
+          >
+            {reminded ? '🔔 Reminder set' : '🔔 Remind me'}
+          </button>
+          {showResult && <VoteCount p={p} />}
+        </span>
       </div>
       {scoreMode && myPick && (
         <p className="text-xs">
@@ -367,6 +374,11 @@ function Countdown({ kickoff }: { kickoff: string }) {
   );
 }
 
+/** "359 votes" label for the community's pick. */
+function VoteCount({ p }: { p: Prediction }) {
+  return <span className="text-[10px] text-gray-500">{p.home + p.draw + p.away} votes</span>;
+}
+
 /** Percentage bars for the community's pick. */
 function PredictionResult({ p }: { p: Prediction }) {
   const total = p.home + p.draw + p.away || 1;
@@ -389,7 +401,6 @@ function PredictionResult({ p }: { p: Prediction }) {
           </div>
         );
       })}
-      <p className="text-right text-[10px] text-gray-500">{p.home + p.draw + p.away} votes</p>
     </div>
   );
 }
