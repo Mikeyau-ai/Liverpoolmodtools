@@ -100,6 +100,12 @@ const SECTIONS: Section[] = [
     settings: [
       {
         type: 'switch',
+        key: 'stickyPreMatchThread',
+        label: 'Pin (sticky) the pre-match thread',
+        helpText: 'Keeps it at the top of the sub until the match thread goes up.',
+      },
+      {
+        type: 'switch',
         key: 'stickyMatchThread',
         label: 'Pin (sticky) the match thread',
         helpText: 'Keeps it at the top of the sub during the game.',
@@ -119,8 +125,8 @@ const SECTIONS: Section[] = [
       {
         type: 'switch',
         key: 'unstickyPrevious',
-        label: 'Unpin the match thread when post-match goes up',
-        helpText: 'Stops the sub top filling up with old threads.',
+        label: 'Unpin the last thread when the next goes up',
+        helpText: 'Pre-match makes way for match, then match for post-match. Your own pins are left alone.',
       },
     ],
   },

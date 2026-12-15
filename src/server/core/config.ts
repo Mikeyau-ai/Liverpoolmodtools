@@ -60,6 +60,7 @@ export type DashboardConfig = {
   matchMinutesBefore: number;
   /** Minutes after kickoff before we start polling for full time. */
   postMatchPollStartMinutes: number;
+  stickyPreMatchThread: boolean;
   stickyMatchThread: boolean;
   stickyPostMatchThread: boolean;
   /** Set the suggested comment sort to "new" on every post the app makes (key predates that scope). */
@@ -98,6 +99,7 @@ export const DEFAULT_CONFIG: DashboardConfig = {
   preMatchDayBeforeHour: 7,
   matchMinutesBefore: 60,
   postMatchPollStartMinutes: 105,
+  stickyPreMatchThread: true,
   stickyMatchThread: true,
   stickyPostMatchThread: true,
   matchThreadSortNew: true,

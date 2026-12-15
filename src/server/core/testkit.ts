@@ -45,6 +45,10 @@ export type World = {
   jobs: FakeJob[];
   /** Posts the app created, oldest first. */
   posts: { id: string; title: string; text: string; at: number; locked: boolean; comments: string[] }[];
+  /** Ids pinned in the sub. Reddit has two slots; the fake refuses a third pin. */
+  pins: string[];
+  /** Set to make unpinning fail. */
+  unpinDown: boolean;
   /** DMs sent. */
   dms: { to: string; text: string }[];
   store: Map<string, string | Map<string, string>>;
@@ -116,6 +120,8 @@ export async function inWorld(now: string, body: (w: World) => Promise<void>): P
     matches: [],
     jobs: [],
     posts: [],
+    pins: [],
+    unpinDown: false,
     dms: [],
     store: new Map(),
     espnDown: false,
@@ -186,10 +192,17 @@ export async function inWorld(now: string, body: (w: World) => Promise<void>): P
       subredditName: 'test',
       createdAt: new Date(p.at),
       permalink: `/r/test/${id}`,
-      stickied: false,
+      stickied: w.pins.includes(id),
       setSuggestedCommentSort: async () => undefined,
-      sticky: async () => undefined,
-      unsticky: async () => undefined,
+      sticky: async () => {
+        if (w.pins.includes(id)) return;
+        if (w.pins.length >= 2) throw new Error('no free pin slot');
+        w.pins.push(id);
+      },
+      unsticky: async () => {
+        if (w.unpinDown) throw new Error('Reddit 503');
+        w.pins = w.pins.filter((x) => x !== id);
+      },
       lock: async () => void (p.locked = true),
       edit: async ({ text }: { text: string }) => void (p.text = text),
       addComment: async ({ text }: { text: string }) => void p.comments.push(text),

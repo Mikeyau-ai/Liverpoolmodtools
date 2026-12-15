@@ -397,10 +397,10 @@ async function openHelp(): Promise<UiResponse> {
             'What happens on a match day',
             [
               '• Every 6 hours the app checks ESPN for the next match.',
-              '• The day before, 7am UK time unless you change it: pre-match thread (countdown, Who wins? poll, Remind me).',
-              '• ~60 min before: match thread (lineups once announced), pinned.',
+              '• The day before, 7am UK time unless you change it: pre-match thread (countdown, Who wins? poll, Remind me), pinned.',
+              '• ~60 min before: match thread (lineups once announced), takes over the pin.',
               '• During the game: live score / goal comments, if switched on.',
-              '• A few minutes after full time: post-match thread, and Community Ratings open.',
+              '• A few minutes after full time: post-match thread takes over the pin, and Community Ratings open.',
               'Kick-off moved or match called off? The app checks again just before each post, so nothing goes up for the old time. A match moved to another day gets new threads.',
             ].join('\n')
           ),

@@ -797,3 +797,65 @@ test('a real late postponement is believed within minutes', () =>
     assert.ok(jobList(w).includes('match@2026-10-31T18:00'));
     assert.equal(w.posts.length, 1);
   }));
+
+// ---------------------------------------------------------------- pinning
+
+/** Plays a match through to the post-match thread, calling `after` once each thread is up. */
+async function playThreads(w: World, after: (kind: string) => void) {
+  const m = fakeMatch();
+  w.matches.push(m);
+  await runMatchdayCheck();
+  await runNext(w, 'pre');
+  after('pre');
+  await runNext(w, 'match');
+  after('match');
+  Object.assign(m, { state: 'post', completed: true, status: 'STATUS_FULL_TIME' });
+  await runNext(w, 'poll');
+  after('post');
+}
+
+test("the pin moves from thread to thread and leaves the mods' own pin alone", () =>
+  inWorld(START, async (w) => {
+    w.pins = ['mods-post'];
+    await playThreads(w, (kind) =>
+      assert.deepEqual(w.pins, ['mods-post', w.posts.at(-1)!.id], `after ${kind}`)
+    );
+    assert.equal(w.posts.length, 3);
+  }));
+
+test('a pre-match thread pinned by hand is swapped out too', () =>
+  inWorld(START, async (w) => {
+    await settings({ stickyPreMatchThread: false });
+    await playThreads(w, (kind) => {
+      if (kind !== 'pre') return assert.deepEqual(w.pins, [w.posts.at(-1)!.id], `after ${kind}`);
+      assert.deepEqual(w.pins, []);
+      w.pins = [w.posts[0]!.id]; // a mod pins it
+    });
+  }));
+
+test('unpinning switched off leaves earlier threads pinned', () =>
+  inWorld(START, async (w) => {
+    await settings({ unstickyPrevious: false, stickyPostMatchThread: false });
+    await playThreads(w, () => undefined);
+    assert.deepEqual(w.pins, [w.posts[0]!.id, w.posts[1]!.id]);
+  }));
+
+test('failing to unpin does not stop the new thread being pinned', () =>
+  inWorld(START, async (w) => {
+    w.unpinDown = true;
+    w.matches.push(fakeMatch());
+    await runMatchdayCheck();
+    await runNext(w, 'pre');
+    await runNext(w, 'match');
+    assert.deepEqual(w.pins, [w.posts[0]!.id, w.posts[1]!.id]);
+    assert.ok((await getLog()).some((l) => /unpin/i.test(JSON.stringify(l))));
+  }));
+
+test('posting again moves the pin to the replacement', () =>
+  inWorld(START, async (w) => {
+    w.matches.push(fakeMatch());
+    await runMatchdayCheck();
+    await runNext(w, 'pre');
+    await postThread('1001', 'pre', { manual: true, force: true });
+    assert.deepEqual(w.pins, [w.posts[1]!.id]);
+  }));

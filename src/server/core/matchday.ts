@@ -217,6 +217,13 @@ async function stillDue(
 /** Result of a posting attempt, surfaced to logs and the "post now" toast. */
 export type PostResult = { ok: boolean; message: string; url?: string };
 
+/** Threads whose pin each new thread takes over (its own kind = one posted again). */
+const REPLACES: Record<ThreadKind, ThreadKind[]> = {
+  pre: ['pre'],
+  match: ['pre', 'match'],
+  post: ['pre', 'match', 'post'],
+};
+
 /** Title as compared between what we sent and what Reddit returns ("&" can come back escaped). */
 const plainTitle = (t: string) => t.replace(/&amp;/g, '&').trim();
 
@@ -362,22 +369,27 @@ export async function postThread(
   await recordThread(eventId, kind, { id: post.id, url, interactive });
   if (job) await finishJob(job);
 
-  // Thread housekeeping; failures here shouldn't undo a successful post.
-  try {
-    if (config.matchThreadSortNew) await post.setSuggestedCommentSort('NEW');
-    if (kind === 'match') {
-      if (config.stickyMatchThread) await post.sticky();
-    }
-    if (kind === 'post') {
-      if (config.unstickyPrevious && state.posts.match) {
-        const prev = await reddit.getPostById(state.posts.match.id as `t3_${string}`);
-        if (prev.stickied) await prev.unsticky();
-      }
-      if (config.stickyPostMatchThread) await post.sticky();
-    }
-  } catch (err) {
-    await log(`${label}: posted but sticky/sort failed: ${String(err)}`);
+  // Thread housekeeping; failures here shouldn't undo a successful post, or stop each other.
+  const tidy = (what: string, run: () => Promise<unknown>) =>
+    run().catch((err) => log(`${label}: posted but ${what} failed: ${String(err)}`));
+  if (config.matchThreadSortNew) {
+    await tidy('comment sort', () => post.setSuggestedCommentSort('NEW'));
   }
+  // Unpin before pinning: Reddit only has two slots and the mods may be using one.
+  for (const earlier of config.unstickyPrevious ? REPLACES[kind] : []) {
+    const old = state.posts[earlier];
+    if (!old || old.id === post.id) continue;
+    await tidy(`unpinning the ${KIND_LABEL[earlier]} thread`, async () => {
+      const prev = await reddit.getPostById(old.id as `t3_${string}`);
+      if (prev.stickied) await prev.unsticky();
+    });
+  }
+  const pin = {
+    pre: config.stickyPreMatchThread,
+    match: config.stickyMatchThread,
+    post: config.stickyPostMatchThread,
+  }[kind];
+  if (pin) await tidy('pinning', () => post.sticky());
 
   await log(`${label}: posted ${url}${opts.manual ? ' (manual)' : ''}`);
   return { ok: true, message: `Posted ${label}`, url };
