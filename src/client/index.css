@@ -1,0 +1,12 @@
+@import 'tailwindcss';
+
+/* Liverpool palette used across the scoreboard. */
+@theme {
+  --color-lfc: #c8102e;
+  --color-lfc-dark: #8b0a1f;
+}
+
+html,
+body {
+  @apply bg-white text-gray-900 dark:bg-[#0e1113] dark:text-gray-100;
+}

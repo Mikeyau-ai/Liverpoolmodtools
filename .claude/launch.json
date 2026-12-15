@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "preview",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "http-server@14.1.1", "preview", "-p", "4321", "-c-1", "-s"],
+      "port": 4321
+    }
+  ]
+}

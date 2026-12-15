@@ -1,0 +1,80 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "liverpoolfcmodtools",
+  "post": {
+    "dir": "dist/client",
+    "entrypoints": {
+      "default": {
+        "entry": "index.html",
+        "height": "tall"
+      }
+    }
+  },
+  "server": {
+    "dir": "dist/server",
+    "entry": "index.cjs"
+  },
+  "menu": {
+    "items": [
+      {
+        "label": "LFC Mod Tools",
+        "description": "Dashboard, post a thread now, matchday check, word filter, scoreboard post.",
+        "location": ["subreddit", "post"],
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/tools"
+      }
+    ]
+  },
+  "forms": {
+    "modTools": "/internal/form/mod-tools-submit",
+    "help": "/internal/form/help-submit",
+    "templates": "/internal/form/templates-submit",
+    "dashboard": "/internal/form/dashboard-submit",
+    "postNow": "/internal/form/post-now-submit",
+    "wordFilter": "/internal/form/word-filter-submit"
+  },
+  "scheduler": {
+    "tasks": {
+      "matchday-check": {
+        "endpoint": "/internal/scheduler/matchday-check",
+        "cron": "0 */6 * * *"
+      },
+      "post-thread": {
+        "endpoint": "/internal/scheduler/post-thread"
+      },
+      "post-match-poll": {
+        "endpoint": "/internal/scheduler/post-match-poll"
+      },
+      "send-reminders": {
+        "endpoint": "/internal/scheduler/send-reminders"
+      },
+      "live-update": {
+        "endpoint": "/internal/scheduler/live-update"
+      }
+    }
+  },
+  "triggers": {
+    "onAppInstall": "/internal/triggers/on-app-install",
+    "onAppUpgrade": "/internal/triggers/on-app-upgrade",
+    "onPostSubmit": "/internal/triggers/on-post-submit",
+    "onCommentSubmit": "/internal/triggers/on-comment-submit"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch"
+  },
+  "permissions": {
+    "reddit": true,
+    "redis": true,
+    "http": {
+      "enable": true,
+      "domains": [
+        "site.api.espn.com",
+        "a.espncdn.com"
+      ]
+    }
+  },
+  "dev": {
+    "subreddit": "liverpoolfcmodtoo_dev"
+  }
+}
