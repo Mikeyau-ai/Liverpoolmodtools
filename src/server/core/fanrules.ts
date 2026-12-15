@@ -42,8 +42,11 @@ export function pickMotm(
   return best?.jersey ?? null;
 }
 
-/** Stable identity for a goal/red card, so each one is only commented once. */
-export const eventKey = (e: KeyEvent) => `${e.type}|${e.minute}|${e.players.join(',')}`;
+/**
+ * Stable identity for a goal/red card, so each one is only commented once. Uses the
+ * scorer only: ESPN can add the assist a few minutes later.
+ */
+export const eventKey = (e: KeyEvent) => `${e.type}|${e.minute}|${e.players[0] ?? ''}`;
 
 /** Live score block put at the top of a text match thread while the game is on. */
 export function liveBlock(m: MatchDetails): string {

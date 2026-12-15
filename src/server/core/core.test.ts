@@ -71,7 +71,6 @@ test('plannedTimes: normal day schedules at configured offsets', () => {
   assert.equal(t.pre?.getTime(), kickoff - 24 * HOUR);
   assert.equal(t.match?.getTime(), kickoff - 60 * MIN);
   assert.equal(t.poll?.getTime(), kickoff + 105 * MIN);
-  assert.equal(t.post, null);
 });
 
 test('plannedTimes: late install runs overdue slots in a minute, skips useless ones', () => {
@@ -270,4 +269,48 @@ test('ESPN sub flags are objects: {didSub:false} means not subbed', async () => 
     ['20', true, false],
     ['21', true, false],
   ]);
+});
+
+test("women's matches: named, ordered and coloured as Liverpool in the match centre", async () => {
+  const { cardFromSummary, parseForm, parseHeadToHead, parseLineups } = await import('./live.ts');
+  const lfc = { id: '19971', displayName: 'Liverpool' };
+  const other = { id: '21048', displayName: 'Burnley' };
+  const card = cardFromSummary('1', 'eng.w.1', {
+    header: {
+      competitions: [
+        {
+          date: '2026-12-16T19:00Z',
+          status: { type: { name: 'STATUS_ABANDONED', state: 'pre', shortDetail: 'Abandoned' } },
+          competitors: [
+            { homeAway: 'home', team: other },
+            { homeAway: 'away', team: lfc },
+          ],
+        },
+      ],
+    },
+  });
+  assert.equal(card.away.name, 'Liverpool Women');
+  assert.equal(card.away.color, 'c8102e');
+  assert.equal(card.statusDetail, 'Abandoned');
+  const form = parseForm({ lastFiveGames: [{ team: other, events: [] }, { team: lfc, events: [] }] });
+  assert.deepEqual(form.map((t) => t.team), ['Liverpool Women', 'Burnley']);
+  const lineups = parseLineups({ rosters: [{ team: lfc, roster: [{ starter: true }] }] }, '21048', {});
+  assert.equal(lineups[0]!.team, 'Liverpool Women');
+  const h2h = parseHeadToHead({
+    seasonseries: [
+      {
+        type: 'head-to-head',
+        events: [
+          {
+            statusType: { completed: true },
+            competitors: [
+              { homeAway: 'home', score: '2', team: lfc },
+              { homeAway: 'away', score: '0', team: other },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(h2h[0]!.home.name, 'Liverpool Women');
 });

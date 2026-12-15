@@ -171,7 +171,7 @@ export type MatchCenterResponse = {
   form: { team: string; games: FormGame[] }[];
   /** Last meetings between the two sides, newest first (up to 5). */
   h2h: HeadToHeadGame[];
-  /** The competition's table (Premier League table for cup games), or null. */
+  /** The competition's table (Premier League or WSL table for cup games), or null. */
   table: LeagueTable | null;
   features: FanFeatures;
   /** Present when Community Ratings is switched on. */

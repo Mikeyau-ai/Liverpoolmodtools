@@ -11,8 +11,16 @@ import type {
   ScorePick,
 } from '../../shared/api.ts';
 import { getConfig } from '../core/config.ts';
-import { getPick, getRatings, submitPick, submitRatings } from '../core/fan.ts';
-import { getMatchCenter, getScoreboard, toggleReminder, vote } from '../core/scoreboard.ts';
+import {
+  getPick,
+  getPrediction,
+  getRatings,
+  submitPick,
+  submitRatings,
+  toggleReminder,
+  vote,
+} from '../core/fan.ts';
+import { getMatchCenter, getScoreboard } from '../core/scoreboard.ts';
 
 /**
  * Public endpoints for the web view. Anyone who can see the post can call
@@ -103,12 +111,9 @@ api.post('/match/:league/:eventId/pick', async (c) => {
   const { card } = await getMatchCenter(eventId, league, {});
   const error = await submitPick(eventId, card.kickoff, context.userId, context.username, String(pick ?? ''));
   if (error) return c.json<ApiError>({ type: 'error', message: error }, 400);
-  const [h, a] = String(pick).split('-').map(Number) as [number, number];
-  const choice: PredictionChoice = h > a ? 'home' : h < a ? 'away' : 'draw';
-  const prediction = await vote(eventId, card.kickoff, context.userId, choice);
   return c.json<{ pick: ScorePick; prediction: Prediction }>({
     pick: await getPick(eventId, context.userId),
-    prediction,
+    prediction: await getPrediction(eventId, card.kickoff, context.userId),
   });
 });
 

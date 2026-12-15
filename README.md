@@ -9,7 +9,8 @@ Mod tools for r/LiverpoolFC. Automatically posts pre-match, match and post-match
   - **Match thread**: X minutes before kickoff (default 60, so lineups are usually out). Optionally stickied. Comments on every post the app makes sort by New (one Dashboard toggle).
   - **Post-match thread**: polls ESPN every 3 min from 105 min after kickoff and posts as soon as the match is marked complete (FT / AET / pens). Optionally unstickies the match thread and stickies the post-match thread.
 - **Men's and women's teams**: each side has a master on/off switch, its own pre-match / match / post-match switches, and a switch per competition (Premier League, Champions League, FA Cup, League Cup, WSL, etc., plus "other" for friendlies). The women's side is off by default; its threads say "Liverpool Women".
-- If ESPN moves the kickoff, jobs are cancelled and rescheduled on the next check. Postponed or cancelled matches get no threads.
+- If ESPN moves the kickoff, jobs are cancelled and rescheduled on the next check. Each job also checks ESPN again just before it acts, so nothing goes out for a match that has since been postponed, cancelled or moved. A changed kickoff is only acted on once ESPN has given it for 5 minutes, as it can be wrong for a moment; if ESPN stays wrong for much longer than that, threads can go out late or be missed (use Post now). A match moved to another UK date (12+ hours) gets a fresh set of threads; if it moves back, the first set still counts.
+- If ESPN or Reddit fails when a thread is due, it is tried again after 2, 5, 10 and 20 minutes, then every 30 minutes three more times. Before retrying, the app looks for a post Reddit created despite the error, so a retry doesn't post twice.
 - Posts are claimed atomically in Redis, so a thread is never posted twice.
 
 ## Live scoreboard (interactive post)
@@ -38,7 +39,7 @@ Each thread type can be an **interactive card** (this match centre) or a **text 
 |---|---|---|
 | Community Ratings | On | After full time, fans rate Liverpool's players (starting XI + subs who came on) 1–10, once each, for a week. Shows community averages and the fans' Man of the Match (highest average among players rated by at least a third of raters). |
 | Score predictor league | Off | Fans predict the exact score until 5 min before kick-off. Exact = 3 pts, right result = 1. Scored automatically at full time into a season table (seasons start in July). |
-| League table tab | On | The competition's table from ESPN (Premier League table for cup ties), both teams highlighted. |
+| League table tab | On | The competition's table from ESPN (Premier League or WSL table for cup ties), both teams highlighted. |
 
 ## Mod menu: **LFC Mod Tools** (mods only)
 

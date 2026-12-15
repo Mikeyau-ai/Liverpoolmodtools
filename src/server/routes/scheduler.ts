@@ -10,6 +10,9 @@ import {
 } from '../core/matchday.ts';
 import type { ThreadKind } from '../core/templates.ts';
 
+/** Data on every match-day job. Jobs queued by 0.0.8 or older have no token. */
+type JobData = { eventId: string; token?: string };
+
 /** Scheduler task handlers (paths match `scheduler.tasks` in devvit.json). */
 export const schedulerRoutes = new Hono();
 
@@ -26,18 +29,24 @@ schedulerRoutes.post('/matchday-check', async (c) => {
 /** One-off: post the pre-match or match thread for a fixture. */
 schedulerRoutes.post('/post-thread', async (c) => {
   const { data } = await c.req.json<
-    TaskRequest<{ eventId: string; kind: ThreadKind }>
+    TaskRequest<JobData & { kind: ThreadKind }>
   >();
-  if (data?.eventId && data.kind) await postThread(data.eventId, data.kind);
+  if (data?.eventId && data.kind) {
+    try {
+      await postThread(data.eventId, data.kind, { token: data.token });
+    } catch (err) {
+      await log(`Posting ${data.kind} FAILED for ${data.eventId}: ${String(err)}`);
+    }
+  }
   return c.json<TaskResponse>({ status: 'ok' }, 200);
 });
 
 /** One-off, self-rescheduling: wait for full time then post the post-match thread. */
 schedulerRoutes.post('/post-match-poll', async (c) => {
-  const { data } = await c.req.json<TaskRequest<{ eventId: string }>>();
+  const { data } = await c.req.json<TaskRequest<JobData>>();
   if (data?.eventId) {
     try {
-      await pollForFullTime(data.eventId);
+      await pollForFullTime(data.eventId, data.token);
     } catch (err) {
       await log(`Full-time poll FAILED for ${data.eventId}: ${String(err)}`);
     }
@@ -47,10 +56,10 @@ schedulerRoutes.post('/post-match-poll', async (c) => {
 
 /** One-off: DM everyone who tapped "Remind Me", ~5 min before kickoff. */
 schedulerRoutes.post('/send-reminders', async (c) => {
-  const { data } = await c.req.json<TaskRequest<{ eventId: string }>>();
+  const { data } = await c.req.json<TaskRequest<JobData>>();
   if (data?.eventId) {
     try {
-      await sendReminders(data.eventId);
+      await sendReminders(data.eventId, data.token);
     } catch (err) {
       await log(`Reminders FAILED for ${data.eventId}: ${String(err)}`);
     }
@@ -60,10 +69,10 @@ schedulerRoutes.post('/send-reminders', async (c) => {
 
 /** One-off, self-rescheduling: live score block + goal comments in the match thread. */
 schedulerRoutes.post('/live-update', async (c) => {
-  const { data } = await c.req.json<TaskRequest<{ eventId: string }>>();
+  const { data } = await c.req.json<TaskRequest<JobData>>();
   if (data?.eventId) {
     try {
-      await liveUpdate(data.eventId);
+      await liveUpdate(data.eventId, data.token);
     } catch (err) {
       await log(`Live update FAILED for ${data.eventId}: ${String(err)}`);
     }

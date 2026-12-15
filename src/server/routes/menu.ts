@@ -2,13 +2,7 @@ import { Hono } from 'hono';
 import { context, reddit } from '@devvit/web/server';
 import type { UiResponse } from '@devvit/web/shared';
 import type { FormField } from '@devvit/shared-types/shared/form.js';
-import {
-  COMPETITIONS,
-  competitionKey,
-  getConfig,
-  type DashboardConfig,
-} from '../core/config.ts';
-import type { Team } from '../core/espn.ts';
+import { getConfig, type DashboardConfig } from '../core/config.ts';
 import {
   ACTION_LABEL,
   getFilterConfig,
@@ -16,18 +10,20 @@ import {
   type FilterAction,
 } from '../core/filter.ts';
 import {
-  getLog,
+  fixtureOn,
   getTrackedStates,
-  log,
-  runMatchdayCheck,
-  teamOf,
+  threadStatus,
   type MatchState,
-} from '../core/matchday.ts';
+} from '../core/lifecycle.ts';
+import { getLog, log, runMatchdayCheck } from '../core/matchday.ts';
+import { settingsFields, toggle } from '../core/settings.ts';
 import {
   KIND_LABEL,
   PLACEHOLDER_HELP,
   THREAD_KINDS,
+  type ThreadKind,
 } from '../core/templates.ts';
+import { POLL_GIVE_UP_AFTER } from '../core/timing.ts';
 
 /** Moderator menu actions (subreddit menu). */
 export const menu = new Hono();
@@ -45,26 +41,23 @@ const uk = (iso: string) =>
 
 /** Read-only dashboard rows for one fixture: each thread and whether it is queued, posted or off. */
 function upcomingRows(s: MatchState, config: DashboardConfig): FormField[] {
-  const f = s.fixture;
-  const side = teamOf(f);
-  const team = config.teams[side];
-  const sideOff = !team.on || team.competitionsOff.includes(competitionKey(side, f.leagueSlug));
-  return THREAD_KINDS.map((kind) => {
-    const due = s.runAt[kind === 'post' ? 'poll' : kind];
-    let status = 'Not queued';
-    if (s.posts[kind]) status = 'Posted';
-    // Jobs stay scheduled while a switch is off, but postThread skips them.
-    else if (sideOff || !team.enabled[kind]) status = "Switched off, won't post";
+  const { eventId, home, away } = s.fixture;
+  /** One thread's status in words. */
+  const describe = (kind: ThreadKind): string => {
+    const { status, due } = threadStatus(s, kind, config);
+    if (status === 'posted') return 'Posted';
+    if (status === 'off') return "Switched off, won't post";
+    if (!due) return 'Not queued';
     // Post-match has no fixed time: its job polls ESPN until the match ends.
-    else if (due) status = kind === 'post' ? 'Queued: after full time' : `Queued: ${uk(due)} UK`;
-    return {
-      type: 'string',
-      name: `upcoming_${f.eventId}_${kind}`,
-      label: `${KIND_LABEL[kind]}: ${f.home} v ${f.away}`,
-      defaultValue: status,
-      disabled: true,
-    };
-  });
+    return kind === 'post' ? 'Queued: after full time' : `Queued: ${uk(due)} UK`;
+  };
+  return THREAD_KINDS.map((kind) => ({
+    type: 'string',
+    name: `upcoming_${eventId}_${kind}`,
+    label: `${KIND_LABEL[kind]}: ${home} v ${away}`,
+    defaultValue: describe(kind),
+    disabled: true,
+  }));
 }
 
 /** "2026-10-28T18:00Z Matchday check: ..." -> label "Wed 28 Oct, 18:00" and the message. */
@@ -74,88 +67,6 @@ function splitLogLine(line: string): { when: string; what: string } {
   return Number.isNaN(when.getTime())
     ? { when: 'Earlier', what: line }
     : { when: uk(when.toISOString()), what: line.slice(space + 1) };
-}
-
-/** A switch with a one-line, plain-English explanation underneath. */
-const toggle = (
-  name: string,
-  label: string,
-  helpText: string,
-  value: boolean
-): FormField => ({
-  type: 'boolean',
-  name,
-  label,
-  helpText,
-  defaultValue: value,
-});
-
-/** Form field name for one competition switch (field names avoid the dots in ESPN slugs). */
-export const compField = (team: Team, key: string) =>
-  `${team}Comp_${key.replace(/\W/g, '_')}`;
-
-/**
- * One side's two dashboard sections: "threads" (master switch + the three
- * thread types) and "competitions", kept apart so neither is a wall of switches.
- */
-function teamGroups(
-  config: DashboardConfig,
-  team: Team,
-  n: number,
-  helpText: string
-): FormField[] {
-  const t = config.teams[team];
-  const who = team === 'men' ? "men's" : "women's";
-  const comps = [
-    ...Object.entries(COMPETITIONS[team]),
-    ['other', 'Other competitions (friendlies etc.)'] as const,
-  ];
-  const title = team === 'men' ? "Men's team" : "Women's team";
-  const threads: FormField = {
-    type: 'group',
-    label: `${n}. ${title}: which threads`,
-    helpText,
-    fields: [
-      toggle(
-        `${team}On`,
-        `Post threads for ${who} matches`,
-        `Master switch. Off = nothing is posted for the ${who} team, whatever the switches below say.`,
-        t.on
-      ),
-      toggle(
-        `${team}PreEnabled`,
-        'Post the PRE-MATCH thread',
-        'Goes up the day before (see section 5 for timings).',
-        t.enabled.pre
-      ),
-      toggle(
-        `${team}MatchEnabled`,
-        'Post the MATCH thread',
-        'Goes up shortly before kick-off, with lineups once announced.',
-        t.enabled.match
-      ),
-      toggle(
-        `${team}PostEnabled`,
-        'Post the POST-MATCH thread',
-        'Goes up a few minutes after the final whistle (waits for extra time and penalties).',
-        t.enabled.post
-      ),
-    ],
-  };
-  const competitions: FormField = {
-    type: 'group',
-    label: `${n + 1}. ${title}: which competitions`,
-    helpText: `Switch a competition off and its ${who} matches get no threads at all.`,
-    fields: comps.map(([key, name]) =>
-      toggle(
-        compField(team, key),
-        name,
-        key === 'other' ? 'Any competition not listed above.' : `${who[0]!.toUpperCase()}${who.slice(1)} ${name} matches.`,
-        !t.competitionsOff.includes(key)
-      )
-    ),
-  };
-  return [threads, competitions];
 }
 
 /**
@@ -173,7 +84,9 @@ async function buildDashboard(): Promise<{
     getLog(),
   ]);
   const upcoming = states.filter(
-    (s) => new Date(s.fixture.kickoff).getTime() > Date.now() - 5 * 3_600_000
+    (s) =>
+      fixtureOn(config, s.fixture) &&
+      new Date(s.fixture.kickoff).getTime() > Date.now() - POLL_GIVE_UP_AFTER
   );
   const next = upcoming[0]?.fixture;
   const status = next
@@ -226,171 +139,7 @@ async function buildDashboard(): Promise<{
             },
           ],
     },
-    ...teamGroups(
-      config,
-      'men',
-      1,
-      "The app finds every men's match on ESPN and posts these by itself. Turn one off if something goes wrong; you can still post it by hand from LFC Mod Tools."
-    ),
-    ...teamGroups(
-      config,
-      'women',
-      3,
-      "Same for Liverpool Women (WSL and cups). Titles say \"Liverpool Women\" so they can't be mixed up with men's threads."
-    ),
-    {
-      type: 'group',
-      label: '5. When to post',
-      helpText: "Usually fine as they are. Applies to both men's and women's matches.",
-      fields: [
-        {
-          type: 'select',
-          name: 'preMatchTiming',
-          label: 'Pre-match thread: when',
-          options: [
-            { label: 'A number of hours before kick-off', value: 'hours' },
-            { label: 'At a set time (UK) the day before', value: 'dayBefore' },
-          ],
-          defaultValue: [config.preMatchTiming],
-          required: true,
-        },
-        {
-          type: 'number',
-          name: 'preMatchHoursBefore',
-          label: 'Pre-match thread: hours before kick-off',
-          helpText: 'Used with "hours before kick-off". Between 1 and 36. Default 24.',
-          defaultValue: config.preMatchHoursBefore,
-        },
-        {
-          type: 'number',
-          name: 'preMatchDayBeforeHour',
-          label: 'Pre-match thread: hour of the day before (UK time, 0-23)',
-          helpText:
-            'Used with "a set time the day before". 7 = 7am UK time (GMT in winter, BST in summer). Default 7.',
-          defaultValue: config.preMatchDayBeforeHour,
-        },
-        {
-          type: 'number',
-          name: 'matchMinutesBefore',
-          label: 'Match thread: minutes before kick-off',
-          helpText:
-            'Between 0 and 240. Default 60, which is when lineups usually appear.',
-          defaultValue: config.matchMinutesBefore,
-        },
-        {
-          type: 'number',
-          name: 'postMatchPollStartMinutes',
-          label: 'Post-match: start checking for full time after (minutes)',
-          helpText:
-            'Between 90 and 180. Default 105. It posts as soon as the match has finished.',
-          defaultValue: config.postMatchPollStartMinutes,
-        },
-      ],
-    },
-    {
-      type: 'group',
-      label: '6. How the threads look',
-      helpText:
-        'An "interactive card" is the live match centre (crests, score, tabs). A "text post" is a normal post written from the templates (LFC Mod Tools → Post templates).',
-      fields: [
-        toggle(
-          'interactivePreMatchThread',
-          'Pre-match thread: interactive card',
-          'Countdown, Who wins? poll, Remind me, recent form. Off = text post.',
-          config.interactivePreMatchThread
-        ),
-        toggle(
-          'interactiveMatchThread',
-          'Match thread: interactive card',
-          'Live score, match feed, stats, lineups. Off = text post (works everywhere, incl. old Reddit).',
-          config.interactiveMatchThread
-        ),
-        toggle(
-          'interactivePostMatchThread',
-          'Post-match thread: interactive card',
-          'Final score, stats and Community Ratings. Off = text post.',
-          config.interactivePostMatchThread
-        ),
-      ],
-    },
-    {
-      type: 'group',
-      label: '7. Pinning and comment sort',
-      fields: [
-        toggle(
-          'stickyMatchThread',
-          'Pin (sticky) the match thread',
-          'Keeps it at the top of the sub during the game.',
-          config.stickyMatchThread
-        ),
-        toggle(
-          'matchThreadSortNew',
-          'Sort comments by New on all posts',
-          'Pre-match, match, post-match and scoreboard posts: newest comments show first.',
-          config.matchThreadSortNew
-        ),
-        toggle(
-          'stickyPostMatchThread',
-          'Pin (sticky) the post-match thread',
-          'Keeps it at the top after the game.',
-          config.stickyPostMatchThread
-        ),
-        toggle(
-          'unstickyPrevious',
-          'Unpin the match thread when post-match goes up',
-          'Stops the sub top filling up with old threads.',
-          config.unstickyPrevious
-        ),
-      ],
-    },
-    {
-      type: 'group',
-      label: '8. During the match',
-      fields: [
-        toggle(
-          'liveThreadUpdates',
-          'Live score in the text match thread',
-          'Every couple of minutes the app writes the score, goals and red cards at the top. Only for text match threads (cards are live already).',
-          config.liveThreadUpdates
-        ),
-        toggle(
-          'goalComments',
-          'Comment each goal and red card',
-          'The app comments "GOAL! 34\' Salah" in the match thread as it happens.',
-          config.goalComments
-        ),
-        toggle(
-          'lockMatchThreadAtFullTime',
-          'Lock the match thread at full time',
-          'Moves the conversation to the post-match thread. Mods can still unlock it.',
-          config.lockMatchThreadAtFullTime
-        ),
-      ],
-    },
-    {
-      type: 'group',
-      label: '9. Fan features (in the match centre)',
-      fields: [
-        toggle(
-          'communityRatings',
-          'Community Ratings',
-          "After full time, fans rate Liverpool's players 1–10 (once each). Shows the community average and the fans' Man of the Match.",
-          config.communityRatings
-        ),
-        toggle(
-          'scorePredictor',
-          'Score predictor league',
-          'Fans predict the exact score before kick-off. Exact score = 3 pts, right result = 1. A season-long table ranks the best predictors.',
-          config.scorePredictor
-        ),
-        toggle(
-          'leagueTable',
-          'League table tab',
-          "Shows the competition's table (the Premier League table for cup games), with both teams highlighted.",
-          config.leagueTable
-        ),
-      ],
-    },
+    ...settingsFields(config),
   ];
 
   const description = `${status}\n\nChange what you need, then tap Save. Nothing changes until you save.`;
@@ -472,11 +221,15 @@ async function runCheck(): Promise<UiResponse> {
 
 /** Opens the manual "post now" form for tracked fixtures. */
 async function openPostNow(): Promise<UiResponse> {
-  let states = await getTrackedStates();
+  const config = await getConfig();
+  /** Tracked fixtures, leaving out sides and competitions that are switched off. */
+  const wanted = async () =>
+    (await getTrackedStates()).filter((s) => fixtureOn(config, s.fixture));
+  let states = await wanted();
   if (states.length === 0) {
     // Nothing tracked yet — try ESPN once before giving up.
     await runMatchdayCheck().catch(() => undefined);
-    states = await getTrackedStates();
+    states = await wanted();
   }
   if (states.length === 0) {
     return { showToast: 'No Liverpool fixture in the posting window.' };
@@ -644,11 +397,11 @@ async function openHelp(): Promise<UiResponse> {
             'What happens on a match day',
             [
               '• Every 6 hours the app checks ESPN for the next match.',
-              '• ~24h before kick-off: pre-match thread (countdown, Who wins? poll, Remind me).',
+              '• The day before, 7am UK time unless you change it: pre-match thread (countdown, Who wins? poll, Remind me).',
               '• ~60 min before: match thread (lineups once announced), pinned.',
               '• During the game: live score / goal comments, if switched on.',
               '• A few minutes after full time: post-match thread, and Community Ratings open.',
-              'Kick-off moved? The app notices on its next check and moves the threads too.',
+              'Kick-off moved or match called off? The app checks again just before each post, so nothing goes up for the old time. A match moved to another day gets new threads.',
             ].join('\n')
           ),
           helpTopic(
@@ -659,6 +412,7 @@ async function openHelp(): Promise<UiResponse> {
               "• Stop a thread type or competition posting: Dashboard → sections 1–2 (men) or 3–4 (women), switch it off, Save.",
               '• Fixture not showing: LFC Mod Tools → Run matchday check now.',
               '• See what the app did and when: Dashboard → "Recent activity".',
+              '• A post failed? The app tries again a few times over the next couple of hours, while the thread is still useful.',
               'Deleting a thread never makes the app post it again by itself.',
             ].join('\n')
           ),

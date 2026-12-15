@@ -3,7 +3,6 @@
  * imports so it can be unit-tested with plain Node.
  */
 import type { DashboardConfig } from './config.ts';
-import type { ThreadKind } from './templates.ts';
 
 export const MIN = 60_000;
 export const HOUR = 60 * MIN;
@@ -15,15 +14,17 @@ export const MATCH_THREAD_LATE_LIMIT = 100 * MIN;
 
 /** "Remind Me" DMs go out this long before kickoff. */
 export const REMINDER_LEAD = 5 * MIN;
+/** Votes and score picks close this long before kickoff. */
+export const VOTING_LOCK = 5 * MIN;
 
 /** Gap between live match-thread updates (score block, goal comments). */
 export const LIVE_INTERVAL = 2 * MIN;
 
 /**
- * Job slot: one per thread kind (post-match is driven by a full-time poll),
- * plus the "Remind Me" DM job and the live match-thread updater.
+ * Job slots: the pre-match and match threads, the full-time poll (which posts the
+ * post-match thread), the "Remind Me" DMs and the live match-thread updater.
  */
-export type JobSlot = ThreadKind | 'poll' | 'remind' | 'live';
+export type JobSlot = 'pre' | 'match' | 'poll' | 'remind' | 'live';
 
 /**
  * How far ahead of kickoff the pre-match thread can go up, in hours. Used to
@@ -52,16 +53,18 @@ function ukOffsetMs(utcMs: number): number {
   return local - Math.floor(utcMs / MIN) * MIN;
 }
 
-/** `hour`:00 UK time on the UK calendar day before kickoff, as UTC ms. */
-export function ukDayBeforeAt(kickoffMs: number, hour: number): number {
-  // en-CA formats as YYYY-MM-DD, giving kickoff's UK calendar date.
-  const ymd = new Intl.DateTimeFormat('en-CA', {
+/** UK calendar date at `utcMs`, as YYYY-MM-DD (the en-CA format). */
+export const ukDate = (utcMs: number): string =>
+  new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/London',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(kickoffMs);
-  const [y, m, d] = ymd.split('-').map(Number) as [number, number, number];
+  }).format(utcMs);
+
+/** `hour`:00 UK time on the UK calendar day before kickoff, as UTC ms. */
+export function ukDayBeforeAt(kickoffMs: number, hour: number): number {
+  const [y, m, d] = ukDate(kickoffMs).split('-').map(Number) as [number, number, number];
   // Treat the wall-clock time as UTC, then shift back by the UK offset at that moment.
   const asUtc = Date.UTC(y, m - 1, d - 1, hour);
   return asUtc - ukOffsetMs(asUtc);
@@ -99,7 +102,6 @@ export function plannedTimes(
       kickoff - config.matchMinutesBefore * MIN,
       kickoff + MATCH_THREAD_LATE_LIMIT
     ),
-    post: null, // post-match is driven by the poll, not a fixed time
     poll: pick(
       kickoff + config.postMatchPollStartMinutes * MIN,
       kickoff + POLL_GIVE_UP_AFTER

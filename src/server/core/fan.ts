@@ -1,21 +1,23 @@
 /**
  * Fan features stored in Redis: Community Ratings (rate Liverpool's players
- * after full time), the exact-score predictor, and its season-long table.
+ * after full time), the Who wins? poll, Remind Me, and the exact-score
+ * predictor with its season-long table.
  */
 import { cache, redis } from '@devvit/web/server';
 import type {
   CommunityRatings,
   Lineup,
+  Prediction,
+  PredictionChoice,
   PredictorLeague,
   RatedPlayer,
   ScorePick,
 } from '../../shared/api.ts';
 import { isValidPick, pickMotm, pointsFor, seasonOf } from './fanrules.ts';
+import { REMINDER_LEAD, VOTING_LOCK } from './timing.ts';
 
 /** Ratings stay open this long after kickoff. */
 const RATING_WINDOW = 7 * 24 * 3_600_000;
-/** Score picks close this long before kickoff (same as the W/D/L poll). */
-const PICK_LOCK = 5 * 60_000;
 
 const rateKey = (id: string) => `lfc:rate:${id}`; // hash: "<jersey>:s" sum, "<jersey>:n" count, "_voters"
 const rateUsersKey = (id: string) => `lfc:rate:${id}:u`; // hash: userId -> JSON of their ratings
@@ -106,6 +108,65 @@ export async function submitRatings(
   return null;
 }
 
+// ---------------------------------------------------------------- Who wins? votes and Remind Me
+
+const predCountKey = (id: string) => `lfc:pred:${id}`;
+const predVoteKey = (id: string) => `lfc:predvote:${id}`;
+
+/** Current prediction tallies and this user's vote. */
+export async function getPrediction(eventId: string, kickoff: string, userId?: string): Promise<Prediction> {
+  const [counts, myVote] = await Promise.all([
+    redis.hGetAll(predCountKey(eventId)),
+    userId ? redis.hGet(predVoteKey(eventId), userId) : Promise.resolve(undefined),
+  ]);
+  return {
+    home: Number(counts.home ?? 0),
+    draw: Number(counts.draw ?? 0),
+    away: Number(counts.away ?? 0),
+    myVote: (myVote as PredictionChoice | undefined) ?? null,
+    locked: Date.now() > Date.parse(kickoff) - VOTING_LOCK,
+  };
+}
+
+/** Records one vote per user; rejected once locked. */
+export async function vote(
+  eventId: string,
+  kickoff: string,
+  userId: string,
+  choice: PredictionChoice
+): Promise<Prediction> {
+  if (Date.now() > Date.parse(kickoff) - VOTING_LOCK) {
+    return getPrediction(eventId, kickoff, userId);
+  }
+  // hSetNX makes the first vote stick even if the user double-taps.
+  const first = await redis.hSetNX(predVoteKey(eventId), userId, choice);
+  if (first) await redis.hIncrBy(predCountKey(eventId), choice, 1);
+  return getPrediction(eventId, kickoff, userId);
+}
+
+/** Redis hash of usernames who tapped "Remind Me" for a fixture. */
+const remindKey = (eventId: string) => `lfc:remind:${eventId}`;
+
+/** Usernames to DM before kickoff. */
+export const getReminderNames = async (eventId: string): Promise<string[]> =>
+  Object.keys(await redis.hGetAll(remindKey(eventId)));
+
+/** True when this fan has asked for a reminder. */
+export const isReminded = async (eventId: string, username: string): Promise<boolean> =>
+  Boolean(await redis.hGet(remindKey(eventId), username));
+
+/** Toggles a "Remind Me" request; returns the new state. Too late once the DM window passed. */
+export async function toggleReminder(eventId: string, kickoff: string, username: string): Promise<boolean> {
+  const key = remindKey(eventId);
+  if (await redis.hGet(key, username)) {
+    await redis.hDel(key, [username]);
+    return false;
+  }
+  if (Date.now() > Date.parse(kickoff) - REMINDER_LEAD) return false;
+  await redis.hSet(key, { [username]: '1' });
+  return true;
+}
+
 // ---------------------------------------------------------------- score predictor
 
 /** This viewer's score pick and, once the match is scored, their points. */
@@ -119,7 +180,8 @@ export async function getPick(eventId: string, userId?: string): Promise<ScorePi
 }
 
 /**
- * Records a fan's exact-score pick (once, until 5 min before kickoff).
+ * Records a fan's exact-score pick (once, until 5 min before kickoff), which
+ * also counts as their Who wins? vote.
  * Returns an error message, or null on success.
  */
 export async function submitPick(
@@ -130,10 +192,12 @@ export async function submitPick(
   pick: string
 ): Promise<string | null> {
   if (!isValidPick(pick)) return 'Pick a score from 0 to 9 for each side';
-  if (Date.now() > Date.parse(kickoff) - PICK_LOCK) return 'Predictions are closed';
+  if (Date.now() > Date.parse(kickoff) - VOTING_LOCK) return 'Predictions are closed';
   const first = await redis.hSetNX(pickKey(eventId), userId, pick);
   if (!first) return 'You have already predicted this match';
   await redis.hSet(pickNamesKey(eventId), { [userId]: username });
+  const [h, a] = pick.split('-').map(Number) as [number, number];
+  await vote(eventId, kickoff, userId, h > a ? 'home' : h < a ? 'away' : 'draw');
   return null;
 }
 

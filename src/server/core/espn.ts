@@ -2,22 +2,17 @@
  * ESPN public soccer endpoints (unofficial, no key). Only `site.api.espn.com`
  * is used, matching the http allow-list in devvit.json.
  */
-
-/** ESPN team id for Liverpool FC (men). */
-export const LIVERPOOL_TEAM_ID = '364';
+import { LIVERPOOL_IDS } from '../../shared/teams.ts';
 
 /** Which Liverpool side a fixture belongs to. */
 export type Team = 'men' | 'women';
-
-/** ESPN team ids per side (women play in `eng.w.1` and the women's cups). */
-export const TEAM_IDS: Record<Team, string> = { men: LIVERPOOL_TEAM_ID, women: '19971' };
 
 /**
  * ESPN calls both sides plain "Liverpool"; the women's side is renamed so
  * thread titles, goal comments and lineups never look like a men's match.
  */
-const teamName = (t: { id?: unknown; displayName?: string } | undefined) =>
-  String(t?.id) === TEAM_IDS.women ? 'Liverpool Women' : (t?.displayName ?? '');
+export const teamName = (t: { id?: unknown; displayName?: string } | undefined) =>
+  String(t?.id) === LIVERPOOL_IDS.women ? 'Liverpool Women' : (t?.displayName ?? '');
 
 export const BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
 
@@ -109,7 +104,7 @@ export function parseScheduleEvent(e: Loose, team: Team = 'men'): Fixture {
  */
 export async function getUpcomingFixtures(team: Team = 'men'): Promise<Fixture[]> {
   const data = (await getJson(
-    `${BASE}/all/teams/${TEAM_IDS[team]}/schedule?fixture=true`
+    `${BASE}/all/teams/${LIVERPOOL_IDS[team]}/schedule?fixture=true`
   )) as Loose;
   const events: Loose[] = data.events ?? [];
   return events

@@ -1,16 +1,15 @@
 /**
  * Data behind the interactive scoreboard / match centre: cached ESPN reads,
- * thread links, predictions and "Remind Me".
+ * thread links, and the viewer's fan features (fan.ts).
  */
-import { cache, redis } from '@devvit/web/server';
+import { cache } from '@devvit/web/server';
 import type {
   MatchCard,
   MatchCenterResponse,
-  Prediction,
-  PredictionChoice,
   ScoreboardResponse,
 } from '../../shared/api.ts';
-import { BASE, getJson, LIVERPOOL_TEAM_ID } from './espn.ts';
+import { LIVERPOOL_IDS } from '../../shared/teams.ts';
+import { BASE, getJson } from './espn.ts';
 import {
   cardFromScheduleEvent,
   cardFromSummary,
@@ -23,9 +22,8 @@ import {
   parseSummaryTab,
 } from './live.ts';
 import { getConfig } from './config.ts';
-import { getLeague, getPick, getRatings } from './fan.ts';
-import { getState, remindKey } from './matchday.ts';
-import { REMINDER_LEAD } from './timing.ts';
+import { getLeague, getPick, getPrediction, getRatings, isReminded } from './fan.ts';
+import { getState } from './lifecycle.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = any;
@@ -37,8 +35,6 @@ const RESULT_LEAGUES = ['eng.1', 'uefa.champions', 'uefa.europa', 'eng.fa', 'eng
 const LIVE_TTL = 20;
 /** Seconds to cache fixture/result lists. */
 const LIST_TTL = 300;
-/** Voting closes this long before kickoff. */
-const PREDICTION_LOCK = 5 * 60_000;
 
 /** Match-centre fields that are the same for every viewer (safe to share-cache). */
 type SharedCenter = Omit<
@@ -46,14 +42,14 @@ type SharedCenter = Omit<
   'prediction' | 'reminded' | 'loggedIn' | 'features' | 'ratings' | 'pick' | 'league'
 >;
 
-/** Seconds to cache the fallback Premier League table. */
+/** Seconds to cache the fallback league table. */
 const TABLE_TTL = 3600;
 
-/** Premier League table, used for cup ties (their summaries carry no table). */
-async function getPremierLeagueTable() {
+/** Premier League or WSL table, used for cup ties (their summaries carry no table). */
+async function getLeagueTable(slug: 'eng.1' | 'eng.w.1') {
   return cache(
-    async () => parseStandings(await getJson('https://site.api.espn.com/apis/v2/sports/soccer/eng.1/standings')),
-    { key: 'lfc:sb:pltable', ttl: TABLE_TTL }
+    async () => parseStandings(await getJson(`https://site.api.espn.com/apis/v2/sports/soccer/${slug}/standings`)),
+    { key: `lfc:sb:table:${slug}`, ttl: TABLE_TTL }
   );
 }
 
@@ -62,7 +58,7 @@ async function getUpcomingCards(): Promise<MatchCard[]> {
   return cache(
     async () => {
       const d = (await getJson(
-        `${BASE}/all/teams/${LIVERPOOL_TEAM_ID}/schedule?fixture=true`
+        `${BASE}/all/teams/${LIVERPOOL_IDS.men}/schedule?fixture=true`
       )) as Loose;
       return (d.events ?? []).map(cardFromScheduleEvent) as MatchCard[];
     },
@@ -76,7 +72,7 @@ async function getResultCards(): Promise<MatchCard[]> {
     async () => {
       const lists = await Promise.all(
         RESULT_LEAGUES.map((slug) =>
-          getJson(`${BASE}/${slug}/teams/${LIVERPOOL_TEAM_ID}/schedule`)
+          getJson(`${BASE}/${slug}/teams/${LIVERPOOL_IDS.men}/schedule`)
             .then((d) => ((d as Loose).events ?? []).map(cardFromScheduleEvent) as MatchCard[])
             // A competition Liverpool isn't in this season can 404 — ignore it.
             .catch(() => [] as MatchCard[])
@@ -169,24 +165,6 @@ export async function getScoreboard(): Promise<ScoreboardResponse> {
   };
 }
 
-const predCountKey = (id: string) => `lfc:pred:${id}`;
-const predVoteKey = (id: string) => `lfc:predvote:${id}`;
-
-/** Current prediction tallies and this user's vote. */
-async function getPrediction(eventId: string, kickoff: string, userId?: string): Promise<Prediction> {
-  const [counts, myVote] = await Promise.all([
-    redis.hGetAll(predCountKey(eventId)),
-    userId ? redis.hGet(predVoteKey(eventId), userId) : Promise.resolve(undefined),
-  ]);
-  return {
-    home: Number(counts.home ?? 0),
-    draw: Number(counts.draw ?? 0),
-    away: Number(counts.away ?? 0),
-    myVote: (myVote as PredictionChoice | undefined) ?? null,
-    locked: Date.now() > Date.parse(kickoff) - PREDICTION_LOCK,
-  };
-}
-
 /** Full match centre for one fixture, personalised for the viewer. */
 export async function getMatchCenter(
   eventId: string,
@@ -194,7 +172,8 @@ export async function getMatchCenter(
   user: { id?: string | undefined; name?: string | undefined }
 ): Promise<MatchCenterResponse> {
   const [shared, config] = await Promise.all([getSharedCenter(eventId, leagueSlug), getConfig()]);
-  const { kickoff, state } = shared.card;
+  const { kickoff, state, home, away } = shared.card;
+  const women = [home.id, away.id].includes(LIVERPOOL_IDS.women);
   const features = {
     ratings: config.communityRatings,
     predictor: config.scorePredictor,
@@ -203,9 +182,9 @@ export async function getMatchCenter(
   const [card, prediction, reminded, table, ratings, pick, league] = await Promise.all([
     withThreads(shared.card),
     getPrediction(eventId, kickoff, user.id),
-    user.name ? redis.hGet(remindKey(eventId), user.name).then(Boolean) : Promise.resolve(false),
-    // Cup ties have no table of their own: show the Premier League instead.
-    features.table && !shared.table ? getPremierLeagueTable().catch(() => null) : Promise.resolve(shared.table),
+    user.name ? isReminded(eventId, user.name) : Promise.resolve(false),
+    // Cup ties have no table of their own: show the side's league instead.
+    features.table && !shared.table ? getLeagueTable(women ? 'eng.w.1' : 'eng.1').catch(() => null) : Promise.resolve(shared.table),
     features.ratings ? getRatings(eventId, shared.lineups, state, kickoff, user.id) : Promise.resolve(null),
     features.predictor ? getPick(eventId, user.id) : Promise.resolve(null),
     features.predictor ? getLeague(kickoff, user.id) : Promise.resolve(null),
@@ -222,32 +201,4 @@ export async function getMatchCenter(
     reminded,
     loggedIn: Boolean(user.id),
   };
-}
-
-/** Records one vote per user; rejected once locked. */
-export async function vote(
-  eventId: string,
-  kickoff: string,
-  userId: string,
-  choice: PredictionChoice
-): Promise<Prediction> {
-  if (Date.now() > Date.parse(kickoff) - PREDICTION_LOCK) {
-    return getPrediction(eventId, kickoff, userId);
-  }
-  // hSetNX makes the first vote stick even if the user double-taps.
-  const first = await redis.hSetNX(predVoteKey(eventId), userId, choice);
-  if (first) await redis.hIncrBy(predCountKey(eventId), choice, 1);
-  return getPrediction(eventId, kickoff, userId);
-}
-
-/** Toggles a "Remind Me" request; returns the new state. Too late once the DM window passed. */
-export async function toggleReminder(eventId: string, kickoff: string, username: string): Promise<boolean> {
-  const key = remindKey(eventId);
-  if (await redis.hGet(key, username)) {
-    await redis.hDel(key, [username]);
-    return false;
-  }
-  if (Date.now() > Date.parse(kickoff) - REMINDER_LEAD) return false;
-  await redis.hSet(key, { [username]: '1' });
-  return true;
 }

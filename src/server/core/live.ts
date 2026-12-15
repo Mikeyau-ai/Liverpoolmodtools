@@ -13,7 +13,8 @@ import type {
   StatRow,
   TeamLite,
 } from '../../shared/api.ts';
-import { LIVERPOOL_TEAM_ID } from './espn.ts';
+import { isLiverpool } from '../../shared/teams.ts';
+import { isAbandoned, teamName } from './espn.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = any;
@@ -34,9 +35,9 @@ function teamOf(c: Loose): TeamLite {
   const id = String(t.id ?? '');
   return {
     id,
-    name: t.displayName ?? '?',
+    name: teamName(t) || '?',
     abbr: t.abbreviation ?? (t.displayName ?? '?').slice(0, 3).toUpperCase(),
-    color: t.color ?? (id === '364' ? LFC_RED : '6b7280'),
+    color: t.color ?? (isLiverpool(id) ? LFC_RED : '6b7280'),
     score: scoreOf(c),
   };
 }
@@ -44,7 +45,7 @@ function teamOf(c: Loose): TeamLite {
 /** Status text for a card: live clock / FT, empty before kickoff (client shows time). */
 function statusText(status: Loose): string {
   const type = status?.type ?? {};
-  if (type.state === 'pre' && !/POSTPONED|CANCELED/.test(type.name ?? '')) return '';
+  if (type.state === 'pre' && !isAbandoned(type.name ?? '')) return '';
   return type.shortDetail ?? type.detail ?? status?.displayClock ?? '';
 }
 
@@ -112,7 +113,7 @@ export function parseSummaryTab(d: Loose): FeedItem[] {
       minute: k.clock?.displayValue ?? '',
       text: keyEventText(k),
       kind: feedKind(k.type?.text ?? ''),
-      team: k.team?.displayName ?? '',
+      team: teamName(k.team),
     }))
     .filter((f: FeedItem) => f.kind !== 'yellow' && f.kind !== 'other');
 }
@@ -124,7 +125,7 @@ export function parseFeed(d: Loose): FeedItem[] {
       minute: c.time?.displayValue ?? '',
       text: c.text ?? '',
       kind: feedKind(c.play?.type?.text ?? ''),
-      team: c.play?.team?.displayName ?? '',
+      team: teamName(c.play?.team),
     }))
     .filter((f: FeedItem) => f.text)
     .reverse();
@@ -184,7 +185,7 @@ export function parseLineups(d: Loose, homeId: string, colors: Record<string, st
   const rosters: Loose[] = (d.rosters ?? []).filter((r: Loose) => (r.roster ?? []).length);
   rosters.sort((a, b) => (String(a.team?.id) === homeId ? -1 : String(b.team?.id) === homeId ? 1 : 0));
   return rosters.map((r) => ({
-    team: r.team?.displayName ?? '',
+    team: teamName(r.team),
     color: colors[String(r.team?.id)] ?? '6b7280',
     formation: r.formation ?? '',
     starters: r.roster
@@ -200,10 +201,10 @@ export function parseForm(d: Loose): { team: string; games: FormGame[] }[] {
   // Liverpool's form always comes first, whether they're home or away.
   const teams: Loose[] = [...(d.lastFiveGames ?? [])].sort(
     (a: Loose, b: Loose) =>
-      Number(String(b.team?.id) === LIVERPOOL_TEAM_ID) - Number(String(a.team?.id) === LIVERPOOL_TEAM_ID)
+      Number(isLiverpool(String(b.team?.id))) - Number(isLiverpool(String(a.team?.id)))
   );
   return teams.map((t: Loose) => ({
-    team: t.team?.displayName ?? '',
+    team: teamName(t.team),
     games: [...(t.events ?? [])]
       .sort((a: Loose, b: Loose) => String(b.gameDate).localeCompare(String(a.gameDate)))
       .map((e: Loose) => ({
@@ -224,7 +225,7 @@ export function parseHeadToHead(d: Loose): HeadToHeadGame[] {
   /** One side of a meeting. */
   const side = (e: Loose, ha: string) => {
     const c = (e.competitors ?? []).find((x: Loose) => x.homeAway === ha) ?? {};
-    return { id: String(c.team?.id ?? ''), name: c.team?.displayName ?? '?', score: String(c.score ?? '') };
+    return { id: String(c.team?.id ?? ''), name: teamName(c.team) || '?', score: String(c.score ?? '') };
   };
   return [...(series?.events ?? [])]
     .filter((e: Loose) => e.statusType?.completed)

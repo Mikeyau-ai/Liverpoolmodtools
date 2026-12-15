@@ -14,6 +14,7 @@ import type {
   ScorePick,
 } from '../shared/api.ts';
 import { formationRows } from '../shared/pitch.ts';
+import { isLiverpool } from '../shared/teams.ts';
 import { apiFetch, fmtDate, fmtTime, isInline, KIND_ICON, usePolling } from './lib.ts';
 import { BannerBackdrop } from './Banner.tsx';
 import { Notice, ScoreOrTime, TeamBadge } from './ui.tsx';
@@ -143,7 +144,7 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
 
 /** Crest + name stacked, for the header. Liverpool's crest is shown in white, as on matchday graphics. */
 function TeamCol({ team }: { team: MatchCenterResponse['card']['home'] }) {
-  const tint = team.id === LFC_ID ? '[&_img]:brightness-0 [&_img]:invert' : '';
+  const tint = isLiverpool(team.id) ? '[&_img]:brightness-0 [&_img]:invert' : '';
   return (
     <div className="flex w-24 flex-col items-center gap-1 text-center">
       <span className={`drop-shadow-[0_3px_6px_rgba(0,0,0,.6)] ${tint}`}>
@@ -596,12 +597,9 @@ function FormTab({ data, liverpoolOnly = false }: { data: MatchCenterResponse; l
   );
 }
 
-/** ESPN team id for Liverpool; head-to-head results are coloured from Liverpool's side. */
-const LFC_ID = '364';
-
 /** W / D / L for Liverpool in one past meeting. */
 function lfcResult(g: HeadToHeadGame): 'W' | 'D' | 'L' {
-  const [us, them] = g.home.id === LFC_ID ? [g.home.score, g.away.score] : [g.away.score, g.home.score];
+  const [us, them] = isLiverpool(g.home.id) ? [g.home.score, g.away.score] : [g.away.score, g.home.score];
   return Number(us) > Number(them) ? 'W' : Number(us) < Number(them) ? 'L' : 'D';
 }
 
@@ -614,7 +612,7 @@ function HeadToHead({ games }: { games: HeadToHeadGame[] }) {
   const side = (t: HeadToHeadGame['home'], alignRight: boolean) => (
     <span className={`flex min-w-0 flex-1 items-center gap-1.5 ${alignRight ? 'flex-row-reverse text-right' : ''}`}>
       <TeamBadge team={{ id: t.id, abbr: t.name.slice(0, 3).toUpperCase(), color: '6b7280' }} size="sm" />
-      <span className={`truncate ${t.id === LFC_ID ? 'font-bold' : ''}`}>{t.name}</span>
+      <span className={`truncate ${isLiverpool(t.id) ? 'font-bold' : ''}`}>{t.name}</span>
     </span>
   );
   return (
