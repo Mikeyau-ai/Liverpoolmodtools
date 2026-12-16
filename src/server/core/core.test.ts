@@ -388,3 +388,37 @@ test('team colours follow the kits worn, and never clash', async () => {
   assert.equal(isLightColor('ffffff'), true);
   assert.equal(isLightColor('c8102e'), false);
 });
+
+test('the Summary tab: one short line per event, newest first', async () => {
+  const { parseSummaryTab } = await import('./live.ts');
+  /** A key event for team 1 (home, LIV) or 2 (away, BRE) involving these players. */
+  const ev = (type: string, team: string, ...names: string[]) =>
+    ({ type: { text: type }, text: 'ESPN text', team: { id: team }, participants: names.map((n) => ({ athlete: { displayName: n } })) });
+  const items = parseSummaryTab({
+    header: { competitions: [{ competitors: [
+      { homeAway: 'away', team: { id: '2', abbreviation: 'BRE' } },
+      { homeAway: 'home', team: { id: '1', abbreviation: 'LIV' } },
+    ] }] },
+    keyEvents: [
+      { type: { text: 'Kickoff' }, text: 'First Half begins.' },
+      ev('Start Delay', '1'),
+      ev('Goal - Header', '1', 'Alexis Mac Allister', 'Florian Wirtz'),
+      ev('Own Goal', '2', 'Joe Gomez'),
+      ev('Yellow Card', '2', 'Rayan'),
+      ev('Penalty - Scored', '2', 'Igor Thiago'),
+      ev('Substitution', '1', 'Joe Gomez', 'Víctor Muñoz'),
+      ev('Red Card', '2', 'Vitaly Janelt'),
+      ev('Red Card', '2'),
+    ],
+  });
+  assert.deepEqual(items.map((i) => i.text), [
+    'ESPN text', // no player named: keep ESPN's sentence
+    'Janelt (BRE)',
+    'Gomez for Muñoz (LIV)',
+    'Thiago (BRE, pen) 1–2',
+    'Rayan (BRE)',
+    'Gomez (LIV, own goal) 1–1',
+    'Mac Allister (LIV) 1–0',
+    'First Half begins.',
+  ]);
+});

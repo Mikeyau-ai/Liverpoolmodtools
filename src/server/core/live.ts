@@ -127,16 +127,40 @@ function keyEventText(k: Loose): string {
   return [k.type?.text, names.join(', ')].filter(Boolean).join(' — ');
 }
 
-/** Key moments: goals, reds, subs, VAR, period markers (no yellows/delays), oldest first. */
+/** Name without the first name: "Alexis Mac Allister" → "Mac Allister"; single names stay as they are. */
+const surname = (name: string): string => name.split(' ').slice(1).join(' ') || name;
+
+/**
+ * Key moments in one short line each: goals with the score, cards, subs and period markers.
+ * Newest first, so late goals show in the small panel. Feed has the full descriptions.
+ */
 export function parseSummaryTab(d: Loose): FeedItem[] {
+  const cs: Loose[] = d.header?.competitions?.[0]?.competitors ?? [];
+  const sides = ['home', 'away'].map((side) => cs.find((c) => c.homeAway === side)?.team);
+  const goals = [0, 0]; // running score: home, away
+
+  /** "Isak (LIV) 1–2", "Gomez for Muñoz (LIV)", "Janelt (BRE)"; ESPN's own text if a name is missing. */
+  const shortText = (k: Loose, kind: string): string => {
+    const side = sides.findIndex((t) => t && String(t.id) === String(k.team?.id));
+    const isGoal = kind === 'goal' || kind === 'penalty' || kind === 'own-goal';
+    if (isGoal && side >= 0 && !k.shootout) goals[side]!++;
+    const names = (k.participants ?? []).map((p: Loose) => p.athlete?.displayName).filter(Boolean).map(surname);
+    if (kind === 'marker' || side < 0 || !names[0] || (kind === 'sub' && !names[1])) return keyEventText(k);
+    const score = k.shootout ? '' : ` ${goals.join('–')}`;
+    const abbr = (i: number) => sides[i]?.abbreviation ?? teamName(sides[i]);
+    // ESPN credits an own goal to the team that benefits, so the scorer plays for the other one.
+    if (kind === 'own-goal') return `${names[0]} (${abbr(1 - side)}, own goal)${score}`;
+    const who = `${kind === 'sub' ? `${names[0]} for ${names[1]}` : names[0]} (${abbr(side)}${kind === 'penalty' ? ', pen' : ''})`;
+    return isGoal ? who + score : who;
+  };
+
   return (d.keyEvents ?? [])
-    .map((k: Loose) => ({
-      minute: k.clock?.displayValue ?? '',
-      text: keyEventText(k),
-      kind: feedKind(k.type?.text ?? ''),
-      team: teamName(k.team),
-    }))
-    .filter((f: FeedItem) => f.kind !== 'yellow' && f.kind !== 'other');
+    .map((k: Loose) => {
+      const kind = feedKind(k.type?.text ?? '');
+      return { minute: k.clock?.displayValue ?? '', text: shortText(k, kind), kind, team: teamName(k.team) };
+    })
+    .filter((f: FeedItem) => f.kind !== 'other')
+    .reverse();
 }
 
 /** Full commentary feed, newest first. */

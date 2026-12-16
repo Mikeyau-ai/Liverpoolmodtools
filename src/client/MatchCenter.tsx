@@ -36,8 +36,14 @@ function tabsFor(d: MatchCenterResponse): Tab[] {
 }
 
 
-/** Live: 20s refresh; otherwise every 2 minutes. */
-const interval = (d: MatchCenterResponse | null) => (d?.card.state === 'in' ? 20_000 : 120_000);
+/** Every 20s while live or about to start; otherwise every 2 minutes. */
+const interval = (d: MatchCenterResponse | null) => {
+  if (!d) return 120_000;
+  // Minutes until kick-off (negative once it's due). Late starts are covered for half an hour.
+  const mins = (Date.parse(d.card.kickoff) - Date.now()) / 60_000;
+  const startingSoon = d.card.state === 'pre' && mins < 5 && mins > -30;
+  return d.card.state === 'in' || startingSoon ? 20_000 : 120_000;
+};
 
 export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack?: () => void }) {
   const path = `/match/${props.leagueSlug}/${props.eventId}`;
