@@ -314,3 +314,16 @@ test("women's matches: named, ordered and coloured as Liverpool in the match cen
   });
   assert.equal(h2h[0]!.home.name, 'Liverpool Women');
 });
+
+test('preview form totals read ESPN winner-first scores from the side\'s own result', async () => {
+  const { formTotals } = await import('../../shared/preview.ts');
+  const game = (score: string, result: string) => ({
+    date: '', atVs: '@', opponent: '', opponentId: '', competition: '', score, result,
+  });
+  assert.deepEqual(formTotals([game('3-0', 'L'), game('2-1', 'W'), game('0-0', 'D'), game('3-0', 'W')]), {
+    scored: 5,
+    conceded: 4,
+    cleanSheets: 2,
+  });
+  assert.equal(formTotals([]), null);
+});

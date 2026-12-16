@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { navigateTo, requestExpandedMode } from '@devvit/web/client';
 import type {
   FeedItem,
+  FormGame,
   HeadToHeadGame,
   Lineup,
   MatchCenterResponse,
@@ -14,16 +15,21 @@ import type {
   ScorePick,
 } from '../shared/api.ts';
 import { formationRows } from '../shared/pitch.ts';
+import { formTotals } from '../shared/preview.ts';
 import { isLiverpool } from '../shared/teams.ts';
 import { apiFetch, fmtDate, fmtTime, isInline, KIND_ICON, usePolling } from './lib.ts';
 import { BannerBackdrop } from './Banner.tsx';
 import { Notice, ScoreOrTime, TeamBadge } from './ui.tsx';
 
-type Tab = 'Summary' | 'Feed' | 'Stats' | 'Lineup' | 'Last 5' | 'Tables' | 'Ratings';
+type Tab = 'Preview' | 'Summary' | 'Feed' | 'Stats' | 'Lineup' | 'Last 5' | 'Tables' | 'Ratings';
 
-/** Tabs for this match: the fixed five, plus Tables / Ratings when switched on and relevant. */
+/**
+ * Tabs for this match. Before kick-off the live tabs would be empty, so a Preview takes their
+ * place; after that it's the fixed five. Tables / Ratings are added when switched on and relevant.
+ */
 function tabsFor(d: MatchCenterResponse): Tab[] {
-  const tabs: Tab[] = ['Summary', 'Feed', 'Stats', 'Lineup', 'Last 5'];
+  const tabs: Tab[] =
+    d.card.state === 'pre' ? ['Preview', 'Lineup', 'Last 5'] : ['Summary', 'Feed', 'Stats', 'Lineup', 'Last 5'];
   if (d.features?.table || d.features?.predictor) tabs.push('Tables');
   if (d.ratings && d.card.state === 'post') tabs.unshift('Ratings');
   return tabs;
@@ -36,7 +42,7 @@ const interval = (d: MatchCenterResponse | null) => (d?.card.state === 'in' ? 20
 export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack?: () => void }) {
   const path = `/match/${props.leagueSlug}/${props.eventId}`;
   const { data, setData, error } = usePolling<MatchCenterResponse>(path, interval);
-  // null = not picked yet: before kickoff open on Last 5 (the live tabs are still empty);
+  // null = not picked yet: before kickoff open on Preview, or Lineup once it's announced;
   // after full time open on Community Ratings when it's switched on.
   const [picked, setTab] = useState<Tab | null>(null);
   // Inline in the feed (phone or desktop): Reddit forbids scrolling here, so show a fixed,
@@ -46,8 +52,8 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
   if (!data) return <Notice>{error ?? 'Loading match…'}</Notice>;
   const { card } = data;
   const tabs = tabsFor(data);
-  // Before kick-off: the lineups once they're announced (match thread time), otherwise recent form.
-  const preTab: Tab = data.lineups.length >= 2 ? 'Lineup' : 'Last 5';
+  // Before kick-off: the lineups once they're announced (match thread time), otherwise the preview.
+  const preTab: Tab = data.lineups.length >= 2 ? 'Lineup' : 'Preview';
   const fallback: Tab = card.state === 'pre' ? preTab : tabs[0] === 'Ratings' ? 'Ratings' : 'Summary';
   const tab: Tab = picked && tabs.includes(picked) ? picked : fallback;
 
@@ -72,17 +78,25 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
         </div>
         <div className="relative flex items-center justify-between gap-2 [text-shadow:0_1px_3px_rgba(0,0,0,.7)]">
           <TeamCol team={card.home} />
-          {card.state === 'pre' ? <Countdown kickoff={card.kickoff} /> : <ScoreOrTime card={card} big />}
+          {card.state === 'pre' ? (
+            <KickoffInfo kickoff={card.kickoff} venue={data.venue} />
+          ) : (
+            <ScoreOrTime card={card} big />
+          )}
           <TeamCol team={card.away} />
         </div>
-        {data.venue && (
+        {card.state === 'pre' && <Countdown kickoff={card.kickoff} />}
+        {card.state !== 'pre' && data.venue && (
           <p className="relative mt-1 text-center text-[11px] opacity-80 [text-shadow:0_1px_3px_rgba(0,0,0,.7)]">
             {data.venue}
           </p>
         )}
-        <div className="relative">
-          <ThreadLinks threads={card.threads} />
-        </div>
+        {/* Skipped on the pre-match post itself while its only link would be to itself. */}
+        {(card.state !== 'pre' || props.onBack || card.threads.match) && (
+          <div className="relative">
+            <ThreadLinks threads={card.threads} />
+          </div>
+        )}
       </header>
 
       {card.state === 'pre' && (
@@ -117,6 +131,7 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
         ))}
       </nav>
       <main className={`flex-1 p-3 text-sm ${compact ? 'min-h-0 overflow-hidden pt-2' : ''}`}>
+        {tab === 'Preview' && <PreviewTab data={data} compact={compact} />}
         {tab === 'Summary' && <FeedList items={data.summary} empty="No key moments yet." />}
         {tab === 'Feed' && <PagedFeed items={data.feed} />}
         {tab === 'Stats' && <StatsTab data={data} />}
@@ -294,7 +309,7 @@ function ScorePicker(props: { home: string; away: string; disabled: boolean; onS
   /** One side's −/number/+ stepper. */
   const stepper = (label: string, n: number, set: (n: number) => void) => (
     <span className="flex items-center gap-1">
-      <span className="w-8 text-right text-xs font-bold">{label}</span>
+      <span className="text-xs font-bold">{label}</span>
       <button
         aria-label={`${label} minus one`}
         disabled={props.disabled || n === 0}
@@ -303,7 +318,7 @@ function ScorePicker(props: { home: string; away: string; disabled: boolean; onS
       >
         −
       </button>
-      <span className="w-5 text-center text-base font-bold tabular-nums">{n}</span>
+      <span className="w-4 text-center text-base font-bold tabular-nums">{n}</span>
       <button
         aria-label={`${label} plus one`}
         disabled={props.disabled || n === 9}
@@ -332,44 +347,43 @@ function ScorePicker(props: { home: string; away: string; disabled: boolean; onS
   );
 }
 
-/**
- * Header centre before kickoff: days / hours / minutes countdown (ticking in the
- * browser between data refreshes) with the local kickoff time underneath.
- */
+/** Header centre before kickoff, where the score goes later: local kickoff time and the ground. */
+function KickoffInfo({ kickoff, venue }: { kickoff: string; venue: string }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col items-center text-center">
+      <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">Kick-off</span>
+      <span className="text-2xl font-extrabold leading-7 tabular-nums">{fmtTime(kickoff)}</span>
+      {venue && <span className="line-clamp-2 text-[11px] leading-tight opacity-80">{venue}</span>}
+    </div>
+  );
+}
+
+/** Full-width days / hours / mins / secs countdown, ticking in the browser between data refreshes. */
 function Countdown({ kickoff }: { kickoff: string }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 10_000);
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
 
-  const left = new Date(kickoff).getTime() - now;
-  // Round up so "00 00 00" never shows while there is still time left.
-  const mins = Math.max(0, Math.ceil(left / 60_000));
+  const secs = Math.ceil((new Date(kickoff).getTime() - now) / 1000);
+  if (secs <= 0) {
+    return <p className="relative mt-1.5 rounded-lg bg-lfc py-2 text-center text-sm font-bold">Kick-off any moment</p>;
+  }
   const units: [number, string][] = [
-    [Math.floor(mins / 1440), 'D'],
-    [Math.floor((mins % 1440) / 60), 'H'],
-    [mins % 60, 'M'],
+    [Math.floor(secs / 86_400), 'days'],
+    [Math.floor((secs % 86_400) / 3600), 'hours'],
+    [Math.floor((secs % 3600) / 60), 'mins'],
+    [secs % 60, 'secs'],
   ];
   return (
-    <div className="flex flex-col items-center gap-1">
-      <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
-        {left > 0 ? 'Kick-off in' : 'Kick-off any moment'}
-      </span>
-      <div className="flex items-center gap-1">
-        {units.map(([n, label], i) => (
-          <span key={label} className="flex items-center gap-1">
-            {i > 0 && <span className="opacity-60">:</span>}
-            <span className="flex w-9 flex-col items-center rounded-md bg-white/15 py-0.5">
-              <span className="text-base font-bold leading-5 tabular-nums">{String(n).padStart(2, '0')}</span>
-              <span className="text-[9px] font-semibold opacity-80">{label}</span>
-            </span>
-          </span>
-        ))}
-      </div>
-      <span className="text-[11px] opacity-80">
-        {fmtTime(kickoff)} · {fmtDate(kickoff)}
-      </span>
+    <div role="timer" aria-label="Time to kick-off" className="relative mt-1.5 grid grid-cols-4 gap-1.5">
+      {units.map(([n, label]) => (
+        <span key={label} className="flex flex-col items-center rounded-lg bg-lfc/90 py-1 shadow-md">
+          <span className="text-xl font-extrabold leading-6 tabular-nums">{String(n).padStart(2, '0')}</span>
+          <span className="text-[9px] font-semibold uppercase leading-3 tracking-wider opacity-90">{label}</span>
+        </span>
+      ))}
     </div>
   );
 }
@@ -567,6 +581,83 @@ const RESULT_STYLE: Record<string, string> = {
   D: 'bg-gray-500',
   L: 'bg-red-600',
 };
+
+/**
+ * Pre-match comparison: home on the left, away on the right, as in the header. Rows we have
+ * no data for (e.g. league position against a side from another division) are left out, and
+ * the inline view drops two more so the rest fits without scrolling.
+ */
+function PreviewTab({ data, compact }: { data: MatchCenterResponse; compact: boolean }) {
+  const { card, form, table, h2h } = data;
+  /** Everything the comparison needs for one side. */
+  const sideOf = (team: MatchCenterResponse['card']['home']) => {
+    const games = form.find((f) => /liverpool/i.test(f.team) === isLiverpool(team.id))?.games ?? [];
+    return { games, totals: formTotals(games), row: table?.rows.find((r) => r.teamId === team.id) };
+  };
+  const home = sideOf(card.home);
+  const away = sideOf(card.away);
+
+  // [label, home, away, lower number is better]
+  const rows: [string, number, number, boolean][] = [];
+  if (home.row && away.row) {
+    rows.push(['League position', home.row.rank, away.row.rank, true]);
+    if (!compact) rows.push(['League points', home.row.points, away.row.points, false]);
+  }
+  if (home.totals && away.totals) {
+    rows.push(['Goals scored (last 5)', home.totals.scored, away.totals.scored, false]);
+    rows.push(['Goals conceded (last 5)', home.totals.conceded, away.totals.conceded, true]);
+    if (!compact) rows.push(['Clean sheets (last 5)', home.totals.cleanSheets, away.totals.cleanSheets, false]);
+  }
+  const meetings = h2h.map(lfcResult);
+  const tally = (r: string) => meetings.filter((x) => x === r).length;
+  if (!rows.length && !meetings.length) return <Notice>No stats for this match yet.</Notice>;
+
+  /** Oldest-to-newest W/D/L squares, so the latest result is on the right. */
+  const chips = (games: FormGame[]) => (
+    <span className="flex gap-0.5">
+      {[...games].reverse().map((g, i) => (
+        <span
+          key={i}
+          className={`h-4 w-4 rounded-sm text-center text-[10px] font-bold leading-4 text-white ${RESULT_STYLE[g.result] ?? 'bg-gray-400'}`}
+        >
+          {g.result}
+        </span>
+      ))}
+    </span>
+  );
+  /** One side's number, red when it's the better of the two. */
+  const value = (n: number, other: number, lowWins: boolean, align: string) => (
+    <span className={`w-12 text-sm font-bold tabular-nums ${align} ${(lowWins ? n < other : n > other) ? 'text-lfc' : ''}`}>
+      {n}
+    </span>
+  );
+  return (
+    <div className="divide-y divide-gray-100 text-xs dark:divide-white/5">
+      {(home.games.length > 0 || away.games.length > 0) && (
+        <div className="flex items-center justify-between pb-1">
+          {chips(home.games)}
+          <span className="text-gray-500">Last 5 games</span>
+          {chips(away.games)}
+        </div>
+      )}
+      {rows.map(([label, h, a, lowWins]) => (
+        <div key={label} className="flex items-center justify-between py-0.5">
+          {value(h, a, lowWins, 'text-left')}
+          <span className="text-gray-500">{label}</span>
+          {value(a, h, lowWins, 'text-right')}
+        </div>
+      ))}
+      {meetings.length > 0 && (
+        <p className="pt-1 text-center">
+          <span className="text-gray-500">Last {meetings.length} meetings: </span>
+          <span className="font-bold">
+            Liverpool {tally('W')}W · {tally('D')}D · {tally('L')}L
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Last five results for each side (or just Liverpool's, in the compact phone view), with opponent crests. */
 function FormTab({ data, liverpoolOnly = false }: { data: MatchCenterResponse; liverpoolOnly?: boolean }) {

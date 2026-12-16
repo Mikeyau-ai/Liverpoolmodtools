@@ -20,6 +20,7 @@ Created from **LFC Mod Tools → Create scoreboard post**. Shows upcoming fixtur
 - Score header with crests, venue and links to the app's pre-match, match and post-match threads; a countdown before kick-off
 - **Who wins?** poll (one vote per user, closes 5 min before kickoff), or the **score predictor** when it's switched on
 - **Remind me**: DM about 5 min before kickoff
+- Before kick-off the panel has its own look: a big countdown instead of a score, and a **Preview** tab (form, league position, goals, clean sheets, head-to-head) in place of Summary, Feed and Stats
 - Tabs: **Ratings** (after full time), **Summary**, **Feed**, **Stats**, **Lineup** (opens first once lineups are announced; "Show full lineups ⤢" opens full screen on desktop), **Last 5** (Liverpool first, plus head-to-head), **Tables** (league table + predictor league)
 - On phones the inline post doesn't scroll; an **Open full match centre ⤢** bar opens Reddit's full-screen view
 
