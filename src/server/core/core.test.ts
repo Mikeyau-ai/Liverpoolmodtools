@@ -181,7 +181,7 @@ test('isAbandoned flags postponed but not delayed', () => {
   assert.equal(isAbandoned('STATUS_DELAYED'), false);
 });
 
-test('formationRows groups by position, not ESPN formationPlace', async () => {
+test('formationRows puts a detailed 4-2-3-1 in the right lines, and mirrors it', async () => {
   const { formationRows } = await import('../../shared/pitch.ts');
   // Real Liverpool 4-2-3-1 from ESPN: place 4 (LM) and 8 (RM) are the holding pair.
   const xi = [
@@ -326,4 +326,65 @@ test('preview form totals read ESPN winner-first scores from the side\'s own res
     cleanSheets: 2,
   });
   assert.equal(formTotals([]), null);
+});
+
+test('formationRows places players when ESPN only sends D / M / F', async () => {
+  const { formationRows } = await import('../../shared/pitch.ts');
+  /** Builds an XI from [place, name, position]. */
+  const xi = (list: [number, string, string][]) =>
+    list.map(([place, name, position]) => ({ jersey: '', name, position, place, subbedOut: false, subbedIn: false }));
+  // Liverpool v Bournemouth, 16 Dec 2026, as ESPN sent it before kick-off.
+  const lfc = xi([
+    [1, 'Mamardashvili', 'G'], [6, 'Gomez', 'D'], [3, 'Tsimikas', 'D'], [2, 'Frimpong', 'D'], [5, 'Araujo', 'D'],
+    [10, 'McConnell', 'M'], [8, 'Mac Allister', 'M'], [11, 'Ngumoha', 'M'], [4, 'Nyoni', 'M'], [7, 'Muñoz', 'M'], [9, 'Barcola', 'F'],
+  ]);
+  assert.deepEqual(formationRows('4-2-3-1', lfc).map((r) => r.map((p) => p.name)), [
+    ['Mamardashvili'],
+    ['Tsimikas', 'Gomez', 'Araujo', 'Frimpong'],
+    ['Nyoni', 'Mac Allister'],
+    ['Ngumoha', 'McConnell', 'Muñoz'],
+    ['Barcola'],
+  ]);
+  // 3-4-2-1: the lone striker (place 9) is furthest forward, behind him the two CFs.
+  const leeds = xi([
+    [1, 'GK', 'G'], [5, 'b', 'CD'], [4, 'a', 'CD-L'], [6, 'c', 'CD-R'], [8, 'e', 'CM-L'], [7, 'f', 'CM-R'],
+    [3, 'd', 'LM'], [2, 'g', 'RM'], [9, 'Striker', 'F'], [11, 'h', 'CF-L'], [10, 'i', 'CF-R'],
+  ]);
+  assert.deepEqual(formationRows('3-4-2-1', leeds).slice(3).map((r) => r.map((p) => p.name)), [['h', 'i'], ['Striker']]);
+});
+
+test('team colours follow the kits worn, and never clash', async () => {
+  const { cardFromSummary } = await import('./live.ts');
+  const { isLightColor } = await import('../../shared/teams.ts');
+  type Kit = { type: string; color: string; alternateColor?: string };
+  /** [Liverpool, opponent] colours for an opponent with these ESPN colours and, once known, kits. */
+  const colors = (color: string, alternateColor: string, lfcKit?: Kit, kit?: Kit) => {
+    const card = cardFromSummary('1', 'eng.1', {
+      header: { competitions: [{ date: '2026-12-16T20:00Z', competitors: [
+        { homeAway: 'home', team: { id: '9', displayName: 'Other', color, alternateColor } },
+        { homeAway: 'away', team: { id: '364', displayName: 'Liverpool', color: 'd11317' } },
+      ] }] },
+      rosters: [{ team: { id: '9' }, uniform: kit }, { team: { id: '364' }, uniform: lfcKit }],
+    });
+    return [card.away.color, card.home.color];
+  };
+  const home = { type: 'home', color: 'ff0000' };
+  // Before ESPN knows the kits: Liverpool red, red opponents change, claret and orange don't.
+  assert.deepEqual(colors('f42727', 'B57EDC'), ['c8102e', 'B57EDC']);
+  assert.deepEqual(colors('660e36', '000000'), ['c8102e', '660e36']);
+  assert.deepEqual(colors('f28800', 'ffffff'), ['c8102e', 'f28800']);
+  assert.deepEqual(colors('e20520', 'CC0000'), ['c8102e', '1f2937']);
+  // Real kits from 2026-27: Forest's sky blue third kit, then Liverpool's third kit at Brentford.
+  assert.deepEqual(colors('c8102e', '1B3624', home, { type: 'third', color: '68b4df' }), ['c8102e', '68b4df']);
+  assert.deepEqual(
+    colors('f42727', '0f1c3f', { type: 'third', color: '565252' }, { type: 'home', color: 'fa003a' }),
+    ['565252', 'fa003a']
+  );
+  // At Bournemouth both kits were red in ESPN's data, so the hosts get their second colour.
+  assert.deepEqual(
+    colors('f42727', 'B57EDC', { type: 'away', color: 'aa0118' }, { type: 'home', color: 'ff0000', alternateColor: '000000' }),
+    ['aa0118', '000000']
+  );
+  assert.equal(isLightColor('ffffff'), true);
+  assert.equal(isLightColor('c8102e'), false);
 });

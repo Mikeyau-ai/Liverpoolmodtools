@@ -13,14 +13,11 @@ import type {
   StatRow,
   TeamLite,
 } from '../../shared/api.ts';
-import { isLiverpool } from '../../shared/teams.ts';
+import { isLiverpool, LFC_RED, opponentColor } from '../../shared/teams.ts';
 import { isAbandoned, teamName } from './espn.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = any;
-
-/** Liverpool red, used when ESPN gives no team colour (schedule feed). */
-const LFC_RED = 'c8102e';
 
 /** Score is an object in the schedule feed but a string in summaries. */
 function scoreOf(c: Loose): string {
@@ -29,7 +26,33 @@ function scoreOf(c: Loose): string {
   return typeof s === 'object' ? String(s.displayValue ?? '') : String(s);
 }
 
-/** Builds a TeamLite from an ESPN competitor. */
+/** A kit as ESPN describes it: type is home, away, third or fourth. */
+type Kit = { type?: string; color?: string; alternateColor?: string };
+
+/** Kits worn in this match by team id. ESPN only adds them around kick-off, so this can be empty. */
+function kitsWorn(d: Loose): Record<string, Kit> {
+  return Object.fromEntries((d.rosters ?? []).map((r: Loose) => [String(r.team?.id), r.uniform ?? {}]));
+}
+
+/**
+ * Builds both teams from ESPN competitors, coloured by the kits worn when known. Until then
+ * Liverpool is red. If the two colours clash, the opponent gets its next colour.
+ */
+function teamsOf(cs: Loose[], kits: Record<string, Kit> = {}): { home: TeamLite; away: TeamLite } {
+  const home = teamOf(cs.find((c) => c.homeAway === 'home'));
+  const away = teamOf(cs.find((c) => c.homeAway === 'away'));
+  const lfc = isLiverpool(home.id) ? home : away;
+  const opponent = lfc === home ? away : home;
+  const lfcKit = kits[lfc.id];
+  // ESPN's home kit is plain ff0000, so keep the club's own red for that one.
+  lfc.color = lfcKit?.color && lfcKit.type !== 'home' ? lfcKit.color : LFC_RED;
+  const kit = kits[opponent.id];
+  const alternate = cs.find((c) => String(c.team?.id) === opponent.id)?.team?.alternateColor;
+  opponent.color = opponentColor(lfc.color, [kit?.color, kit?.alternateColor, opponent.color, alternate]);
+  return { home, away };
+}
+
+/** Builds a TeamLite from an ESPN competitor (teamsOf settles the final colour). */
 function teamOf(c: Loose): TeamLite {
   const t = c?.team ?? {};
   const id = String(t.id ?? '');
@@ -37,7 +60,7 @@ function teamOf(c: Loose): TeamLite {
     id,
     name: teamName(t) || '?',
     abbr: t.abbreviation ?? (t.displayName ?? '?').slice(0, 3).toUpperCase(),
-    color: t.color ?? (isLiverpool(id) ? LFC_RED : '6b7280'),
+    color: t.color ?? '6b7280',
     score: scoreOf(c),
   };
 }
@@ -60,8 +83,7 @@ export function cardFromScheduleEvent(e: Loose): MatchCard {
     kickoff: new Date(e.date).toISOString(),
     state: comp.status?.type?.state ?? 'pre',
     statusDetail: statusText(comp.status),
-    home: teamOf(cs.find((c) => c.homeAway === 'home')),
-    away: teamOf(cs.find((c) => c.homeAway === 'away')),
+    ...teamsOf(cs),
     threads: {},
   };
 }
@@ -78,8 +100,7 @@ export function cardFromSummary(eventId: string, leagueSlug: string, d: Loose): 
     kickoff: new Date(comp.date).toISOString(),
     state: comp.status?.type?.state ?? 'pre',
     statusDetail: statusText(comp.status),
-    home: teamOf(cs.find((c) => c.homeAway === 'home')),
-    away: teamOf(cs.find((c) => c.homeAway === 'away')),
+    ...teamsOf(cs, kitsWorn(d)),
     threads: {},
   };
 }

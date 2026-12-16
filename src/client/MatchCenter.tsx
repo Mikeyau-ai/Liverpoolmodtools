@@ -16,7 +16,7 @@ import type {
 } from '../shared/api.ts';
 import { formationRows } from '../shared/pitch.ts';
 import { formTotals } from '../shared/preview.ts';
-import { isLiverpool } from '../shared/teams.ts';
+import { isLightColor, isLiverpool } from '../shared/teams.ts';
 import { apiFetch, fmtDate, fmtTime, KIND_ICON, openExpanded, useInline, usePolling } from './lib.ts';
 import { BannerBackdrop } from './Banner.tsx';
 import { Notice, ScoreOrTime, TeamBadge } from './ui.tsx';
@@ -561,7 +561,9 @@ function PitchRow({ players, color }: { players: Lineup['starters']; color: stri
       {players.map((p) => (
         <div key={`${p.jersey}${p.name}`} className="flex w-14 flex-col items-center">
           <span
-            className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-[11px] font-bold text-white shadow"
+            className={`flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-[11px] font-bold shadow ${
+              isLightColor(color) ? 'text-gray-900' : 'text-white'
+            }`}
             style={{ backgroundColor: `#${color}` }}
           >
             {p.jersey}

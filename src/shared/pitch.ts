@@ -1,9 +1,35 @@
 import type { LineupPlayer } from './api.ts';
 
 /**
+ * Where each ESPN formationPlace stands, per formation: lines from defence to attack, each
+ * left→right from the team's own view (place 1 is always the keeper). Worked out from 1,235
+ * ESPN lineups, where the numbering is the same in practice every time. Needed because ESPN
+ * sometimes sends only D / M / F as positions, which say nothing about left or right.
+ */
+const SLOTS: Record<string, number[][]> = {
+  '4-2-3-1': [[3, 6, 5, 2], [4, 8], [11, 10, 7], [9]],
+  '4-3-3': [[3, 6, 5, 2], [8, 4, 7], [11, 9, 10]],
+  '4-4-2': [[3, 6, 5, 2], [11, 8, 4, 7], [9, 10]],
+  '4-1-4-1': [[3, 6, 5, 2], [4], [11, 10, 8, 7], [9]],
+  '4-4-1-1': [[3, 6, 5, 2], [11, 8, 4, 7], [10], [9]],
+  '4-5-1': [[3, 6, 5, 2], [11, 8, 10, 4, 7], [9]],
+  '4-3-2-1': [[3, 6, 5, 2], [7, 4, 8], [11, 10], [9]],
+  '4-1-2-1-2': [[3, 6, 5, 2], [4], [11, 7], [8], [9, 10]],
+  '4-1-3-2': [[3, 6, 5, 2], [4], [11, 8, 7], [10, 9]],
+  '4-2-2-2': [[3, 6, 5, 2], [8, 4], [11, 7], [9, 10]],
+  '3-4-2-1': [[4, 5, 6], [3, 8, 7, 2], [11, 10], [9]],
+  '3-5-2': [[4, 5, 6], [3, 8, 11, 7, 2], [9, 10]],
+  '3-4-3': [[4, 5, 6], [3, 8, 7, 2], [11, 9, 10]],
+  '3-4-1-2': [[4, 5, 6], [3, 8, 7, 2], [9], [11, 10]],
+  '3-1-4-2': [[6, 4, 5], [8], [3, 11, 7, 2], [10, 9]],
+  '3-5-1-1': [[4, 5, 6], [3, 8, 11, 7, 2], [10], [9]],
+  '5-4-1': [[3, 4, 5, 6, 2], [11, 10, 8, 7], [9]],
+  '5-3-2': [[3, 4, 5, 6, 2], [11, 8, 7], [9, 10]],
+};
+
+/**
  * Pitch depth for an ESPN position code: 0 GK, 1 defence, 2 midfield,
- * 3 attacking midfield / wingers, 4 forwards. ESPN's formationPlace numbers
- * are not in line order (e.g. place 4 is a holding mid), so we use positions.
+ * 3 attacking midfield / wingers, 4 forwards. Only used for formations not in SLOTS.
  */
 export function lineRank(pos: string): number {
   const p = pos.toUpperCase();
@@ -32,12 +58,22 @@ export function side(pos: string): number {
  * row per number in the formation (e.g. 4-2-3-1 → 4,2,3,1). Each row is
  * ordered left→right from the team's own point of view; pass `mirror` for the
  * team attacking down the screen so its left appears on the viewer's right.
+ * Known formations use SLOTS; anything else is worked out from the position codes.
  */
 export function formationRows(
   formation: string,
   starters: LineupPlayer[],
   mirror = false
 ): LineupPlayer[][] {
+  const byPlace = new Map(starters.map((p) => [p.place, p]));
+  const slots = SLOTS[formation];
+  // Only when all eleven places are there, so nobody is ever dropped from the pitch.
+  if (slots && starters.length === 11 && Array.from({ length: 11 }, (_, i) => i + 1).every((n) => byPlace.has(n))) {
+    return [[1], ...slots].map((line) => {
+      const row = line.map((n) => byPlace.get(n)!);
+      return mirror ? row.reverse() : row;
+    });
+  }
   const sorted = [...starters].sort(
     (a, b) => lineRank(a.position) - lineRank(b.position) || a.place - b.place
   );
