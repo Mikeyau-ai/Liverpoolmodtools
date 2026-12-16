@@ -1,17 +1,60 @@
 /** Client helpers: API calls, polling hook, date formatting. */
-import { useEffect, useRef, useState } from 'react';
-import { getWebViewMode } from '@devvit/web/client';
-import type { ApiError } from '../shared/api.ts';
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import {
+  addWebViewModeListener,
+  getWebViewMode,
+  removeWebViewModeListener,
+  requestExpandedMode,
+} from '@devvit/web/client';
+import type { ApiError, MatchCard } from '../shared/api.ts';
 
 /**
  * True when shown inside the feed (not Reddit's expanded view). Reddit disallows scrolling in
  * inline web views (scroll trap), so inline layouts must fit without scrolling.
  */
-export function isInline(): boolean {
+function isInline(): boolean {
+  // expanded.html is only ever opened as the full view, whatever mode Reddit reports.
+  if (document.documentElement.hasAttribute('data-expanded')) return false;
   try {
     return getWebViewMode() === 'inline';
   } catch {
     return false; // outside Reddit (e.g. the shareable preview)
+  }
+}
+
+/** Tells React when Reddit switches this web view between inline and expanded. */
+function onModeChange(notify: () => void) {
+  addWebViewModeListener(notify);
+  return () => removeWebViewModeListener(notify);
+}
+
+/** isInline() that stays current: Reddit can expand a page that is already open, without reloading it. */
+export const useInline = (): boolean => useSyncExternalStore(onModeChange, isInline);
+
+const OPEN_MATCH_KEY = 'lfc-open-match';
+
+/**
+ * Opens Reddit's full view. That loads a fresh page, so when a match was opened from the
+ * scoreboard post, `card` is left in storage for the new page to go straight to it.
+ */
+export function openExpanded(e: MouseEvent, card?: MatchCard) {
+  try {
+    if (card) localStorage.setItem(OPEN_MATCH_KEY, JSON.stringify({ card, at: Date.now() }));
+    else localStorage.removeItem(OPEN_MATCH_KEY);
+  } catch {
+    // Storage blocked: the full view opens on the scoreboard instead.
+  }
+  requestExpandedMode(e.nativeEvent, 'expanded');
+}
+
+/** The match openExpanded() left for this page in the last 30 seconds, if any. */
+export function handedOverMatch(): MatchCard | null {
+  if (isInline()) return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(OPEN_MATCH_KEY) ?? 'null') as { card: MatchCard; at: number } | null;
+    return saved && Date.now() - saved.at < 30_000 ? saved.card : null;
+  } catch {
+    return null;
   }
 }
 

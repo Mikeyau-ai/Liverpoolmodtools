@@ -1,6 +1,6 @@
 /** Match centre: header, prediction poll / score picker, Remind Me, and the tabs. */
 import { useEffect, useState } from 'react';
-import { navigateTo, requestExpandedMode } from '@devvit/web/client';
+import { navigateTo } from '@devvit/web/client';
 import type {
   FeedItem,
   FormGame,
@@ -17,7 +17,7 @@ import type {
 import { formationRows } from '../shared/pitch.ts';
 import { formTotals } from '../shared/preview.ts';
 import { isLiverpool } from '../shared/teams.ts';
-import { apiFetch, fmtDate, fmtTime, isInline, KIND_ICON, usePolling } from './lib.ts';
+import { apiFetch, fmtDate, fmtTime, KIND_ICON, openExpanded, useInline, usePolling } from './lib.ts';
 import { BannerBackdrop } from './Banner.tsx';
 import { Notice, ScoreOrTime, TeamBadge } from './ui.tsx';
 
@@ -47,7 +47,7 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
   const [picked, setTab] = useState<Tab | null>(null);
   // Inline in the feed (phone or desktop): Reddit forbids scrolling here, so show a fixed,
   // non-scrolling view plus an "open full match centre" button. The expanded view scrolls normally.
-  const [compact] = useState(isInline);
+  const compact = useInline();
 
   if (!data) return <Notice>{error ?? 'Loading match…'}</Notice>;
   const { card } = data;
@@ -150,7 +150,7 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
       </main>
       {compact && (
         <button
-          onClick={(e) => requestExpandedMode(e.nativeEvent, 'default')}
+          onClick={(e) => openExpanded(e, props.onBack && card)}
           className="shrink-0 border-t border-gray-200 py-2 text-xs font-bold text-lfc dark:border-white/10"
         >
           Open full match centre ⤢

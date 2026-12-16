@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 
 const snap = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-let js = fs.readFileSync('dist/client/default.js', 'utf8');
-const css = fs.readFileSync('dist/client/default.css', 'utf8');
+let js = fs.readFileSync('dist/client/main.js', 'utf8');
+const css = fs.readFileSync('dist/client/main.css', 'utf8');
 
 // Inline the banner photo (served from public/ in the real app) so the single file stays self-contained.
 const stadium = `data:image/jpeg;base64,${fs.readFileSync('public/banner/stadium.jpg').toString('base64')}`;

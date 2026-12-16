@@ -7,6 +7,10 @@
       "default": {
         "entry": "index.html",
         "height": "tall"
+      },
+      "expanded": {
+        "entry": "expanded.html",
+        "height": "tall"
       }
     }
   },

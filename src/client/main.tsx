@@ -4,7 +4,7 @@ import './index.css';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { MatchCard, PostView } from '../shared/api.ts';
-import { apiFetch } from './lib.ts';
+import { apiFetch, handedOverMatch } from './lib.ts';
 import { MatchCenter } from './MatchCenter.tsx';
 import { Scoreboard } from './Scoreboard.tsx';
 import { Notice } from './ui.tsx';
@@ -12,7 +12,7 @@ import { Notice } from './ui.tsx';
 /** Routes between scoreboard and match centre; match-thread posts open straight into their match. */
 function App() {
   const [view, setView] = useState<PostView | null>(null);
-  const [open, setOpen] = useState<MatchCard | null>(null);
+  const [open, setOpen] = useState<MatchCard | null>(handedOverMatch);
 
   useEffect(() => {
     apiFetch<PostView>('/view')

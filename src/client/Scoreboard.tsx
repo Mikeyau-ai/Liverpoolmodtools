@@ -1,8 +1,6 @@
 /** Scoreboard view: live/upcoming fixtures and recent results. */
-import { useState } from 'react';
-import { requestExpandedMode } from '@devvit/web/client';
 import type { MatchCard, ScoreboardResponse } from '../shared/api.ts';
-import { isInline, usePolling } from './lib.ts';
+import { openExpanded, useInline, usePolling } from './lib.ts';
 import { LivePill, MatchRow, Notice } from './ui.tsx';
 
 /** Live: 20s refresh (as Global Scoreboard); otherwise every 5 minutes. */
@@ -13,7 +11,7 @@ export function Scoreboard({ onOpen }: { onOpen: (card: MatchCard) => void }) {
 
   // Inline in the feed Reddit forbids scrolling, so show only the next few fixtures and latest
   // results with a button to the expanded view, which lists everything and scrolls normally.
-  const [inline] = useState(isInline);
+  const inline = useInline();
 
   if (!data) return <Notice>{error ?? 'Loading scores…'}</Notice>;
   const upcoming = inline ? data.upcoming.slice(0, 3) : data.upcoming;
@@ -41,7 +39,7 @@ export function Scoreboard({ onOpen }: { onOpen: (card: MatchCard) => void }) {
       </main>
       {inline && (
         <button
-          onClick={(e) => requestExpandedMode(e.nativeEvent, 'default')}
+          onClick={(e) => openExpanded(e)}
           className="shrink-0 border-t border-gray-200 py-2 text-xs font-bold text-lfc dark:border-white/10"
         >
           Open full scoreboard ⤢
