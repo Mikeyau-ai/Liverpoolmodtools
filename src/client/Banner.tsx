@@ -55,6 +55,7 @@ export function BannerBackdrop({
   const awayColor = visibleColor(away.color);
   return (
     <div
+      data-k="back"
       className="pointer-events-none absolute inset-0 bg-[#0c0f1a]"
       aria-hidden
     >

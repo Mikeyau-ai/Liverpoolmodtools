@@ -2,7 +2,7 @@
  * Data behind the interactive scoreboard / match centre: cached ESPN reads,
  * thread links, and the viewer's fan features (fan.ts).
  */
-import { cache } from '@devvit/web/server';
+import { cache, redis } from '@devvit/web/server';
 import type {
   MatchCard,
   MatchCenterResponse,
@@ -39,7 +39,7 @@ const LIST_TTL = 300;
 /** Match-centre fields that are the same for every viewer (safe to share-cache). */
 type SharedCenter = Omit<
   MatchCenterResponse,
-  'prediction' | 'reminded' | 'loggedIn' | 'features' | 'ratings' | 'pick' | 'league'
+  'prediction' | 'reminded' | 'loggedIn' | 'features' | 'kickoffSideways' | 'ratings' | 'pick' | 'league'
 >;
 
 /** Seconds to cache the fallback league table. */
@@ -138,6 +138,21 @@ function maybeLive(card: MatchCard, now: number): boolean {
   return card.state === 'in' || (now > k - 15 * 60_000 && now < k + 3 * 3_600_000);
 }
 
+/**
+ * Which way this match's countdown spins at kick-off: the opposite way to the last match.
+ * Only settled in the last minutes before kick-off, so opening a far-off fixture doesn't use up a turn.
+ * Viewers arriving together all work out the same answer, so it doesn't matter who saves it first.
+ */
+async function kickoffSideways(card: MatchCard): Promise<boolean> {
+  if (card.state !== 'pre' || Date.parse(card.kickoff) - Date.now() > 10 * 60_000) return false;
+  const key = 'lfc:kickoff-spin';
+  const last = JSON.parse((await redis.get(key)) ?? 'null') as { eventId: string; sideways: boolean } | null;
+  if (last?.eventId === card.eventId) return last.sideways;
+  const sideways = last ? !last.sideways : false;
+  await redis.set(key, JSON.stringify({ eventId: card.eventId, sideways }));
+  return sideways;
+}
+
 /** Scoreboard: last 5 results + next 8 fixtures, with live scores overlaid. */
 export async function getScoreboard(): Promise<ScoreboardResponse> {
   const now = Date.now();
@@ -178,8 +193,10 @@ export async function getMatchCenter(
     ratings: config.communityRatings,
     predictor: config.scorePredictor,
     table: config.leagueTable,
+    goalAnimations: config.goalAnimations,
+    startEndAnimations: config.startEndAnimations,
   };
-  const [card, prediction, reminded, table, ratings, pick, league] = await Promise.all([
+  const [card, prediction, reminded, table, ratings, pick, league, sideways] = await Promise.all([
     withThreads(shared.card),
     getPrediction(eventId, kickoff, user.id),
     user.name ? isReminded(eventId, user.name) : Promise.resolve(false),
@@ -188,12 +205,14 @@ export async function getMatchCenter(
     features.ratings ? getRatings(eventId, shared.lineups, state, kickoff, user.id) : Promise.resolve(null),
     features.predictor ? getPick(eventId, user.id) : Promise.resolve(null),
     features.predictor ? getLeague(kickoff, user.id) : Promise.resolve(null),
+    features.startEndAnimations ? kickoffSideways(shared.card) : Promise.resolve(false),
   ]);
   return {
     ...shared,
     card,
     table: features.table ? table : null,
     features,
+    kickoffSideways: sideways,
     ratings,
     pick,
     league,

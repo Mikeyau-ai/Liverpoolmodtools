@@ -42,6 +42,15 @@ Each thread type can be an **interactive card** (this match centre) or a **text 
 | Score predictor league | Off | Fans predict the exact score until 5 min before kick-off. Exact = 3 pts, right result = 1. Scored automatically at full time into a season table (seasons start in July). |
 | League table tab | On | The competition's table from ESPN (Premier League or WSL table for cup ties), both teams highlighted. |
 
+## Animations (dashboard section 10)
+
+Played over the match centre for anyone who has it open when it happens (never replayed for latecomers). People with "reduce motion" on get a plain message instead.
+
+| Switch | Default | What it does |
+|---|---|---|
+| Goals | On | A ball hits the net with the scorer and score; bigger, with flares, for Liverpool. |
+| Match start and end | On | The countdown spins into the score at kick-off, rolling one match and sideways the next. Full time shows the winner's crest, with confetti for a Liverpool win. |
+
 ## Mod menu: **LFC Mod Tools** (mods only)
 
 One entry in both the subreddit ··· menu and every post's ··· menu (the Reddit mobile app shows app actions in post menus). It opens a picker (Dashboard already chosen, so usually just tap Open) for:
@@ -93,7 +102,13 @@ Bundled in `public/crests/{espnTeamId}.png` (~210 clubs, ~1.4 MB). Refresh each 
 node tools/fetch-crests.mjs
 ```
 
-It only downloads crests that aren't there yet. A team with no bundled crest falls back to the `/api/crest` proxy, then to a coloured abbreviation badge.
+Then make the sharp versions used by the full-time animation (`public/crests-large/`, ~6 MB; needs Python with Pillow):
+
+```bash
+python tools/large-crests.py
+```
+
+Both only download crests that aren't there yet. A team with no bundled crest falls back to the `/api/crest` proxy, then to a coloured abbreviation badge.
 
 ## Match centre banner
 

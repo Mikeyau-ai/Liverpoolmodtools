@@ -62,6 +62,7 @@ function teamOf(c: Loose): TeamLite {
     abbr: t.abbreviation ?? (t.displayName ?? '?').slice(0, 3).toUpperCase(),
     color: t.color ?? '6b7280',
     score: scoreOf(c),
+    ...(c?.winner && { winner: true }),
   };
 }
 

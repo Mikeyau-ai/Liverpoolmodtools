@@ -13,6 +13,8 @@ export type TeamLite = {
   /** Hex colour without '#', from ESPN. */
   color: string;
   score: string;
+  /** ESPN says this side won, penalty shoot-outs included. */
+  winner?: boolean;
 };
 
 /** One row on the scoreboard. */
@@ -155,7 +157,13 @@ export type PredictorLeague = {
 };
 
 /** Which optional fan features the mods have switched on. */
-export type FanFeatures = { ratings: boolean; predictor: boolean; table: boolean };
+export type FanFeatures = {
+  ratings: boolean;
+  predictor: boolean;
+  table: boolean;
+  goalAnimations: boolean;
+  startEndAnimations: boolean;
+};
 
 export type MatchCenterResponse = {
   type: 'match';
@@ -174,6 +182,8 @@ export type MatchCenterResponse = {
   /** The competition's table (Premier League or WSL table for cup games), or null. */
   table: LeagueTable | null;
   features: FanFeatures;
+  /** Which way the countdown spins at kick-off; alternates from match to match. */
+  kickoffSideways: boolean;
   /** Present when Community Ratings is switched on. */
   ratings: CommunityRatings | null;
   /** Present when the score predictor is switched on. */

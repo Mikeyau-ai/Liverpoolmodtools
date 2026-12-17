@@ -1,5 +1,5 @@
 /** Match centre: header, prediction poll / score picker, Remind Me, and the tabs. */
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { navigateTo } from '@devvit/web/client';
 import type {
   FeedItem,
@@ -14,9 +14,11 @@ import type {
   PredictorLeague,
   ScorePick,
 } from '../shared/api.ts';
+import { momentBetween } from '../shared/moments.ts';
 import { formationRows } from '../shared/pitch.ts';
 import { formTotals } from '../shared/preview.ts';
 import { isLightColor, isLiverpool } from '../shared/teams.ts';
+import { loadCrest, playKickoff, playOverlay, type KickoffParts } from './anim/play.ts';
 import { apiFetch, fmtDate, fmtTime, KIND_ICON, openExpanded, useInline, usePolling } from './lib.ts';
 import { BannerBackdrop } from './Banner.tsx';
 import { Notice, ScoreOrTime, TeamBadge } from './ui.tsx';
@@ -45,15 +47,50 @@ const interval = (d: MatchCenterResponse | null) => {
   return d.card.state === 'in' || startingSoon ? 20_000 : 120_000;
 };
 
+/**
+ * Plays an animation when a refresh shows a goal, kick-off or full time. Goals and full time draw over the page.
+ * Kick-off moves parts of the header: while `spin` is set, the header also needs its pre-match parts.
+ */
+function useMoments() {
+  const header = useRef<HTMLElement>(null);
+  const stopOverlay = useRef<() => void>(undefined);
+  const [spin, setSpin] = useState<'up' | 'sideways' | null>(null);
+
+  useLayoutEffect(() => {
+    if (!spin || !header.current) return;
+    const marked = [...header.current.querySelectorAll<HTMLElement>('[data-k]')].map((el) => [el.dataset.k, el]);
+    return playKickoff(Object.fromEntries(marked) as KickoffParts, spin === 'sideways', () => setSpin(null));
+  }, [spin]);
+  useEffect(() => () => stopOverlay.current?.(), []);
+
+  /** Compares two refreshes and starts whatever animation they call for. */
+  const onUpdate = (before: MatchCenterResponse, after: MatchCenterResponse) => {
+    const moment = document.hidden ? null : momentBetween(before, after);
+    if (!moment) return;
+    stopOverlay.current?.();
+    if (moment.type === 'kickoff') setSpin(moment.sideways ? 'sideways' : 'up');
+    else stopOverlay.current = playOverlay(moment);
+  };
+  return { header, spin, onUpdate };
+}
+
 export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack?: () => void }) {
   const path = `/match/${props.leagueSlug}/${props.eventId}`;
-  const { data, setData, error } = usePolling<MatchCenterResponse>(path, interval);
+  const { header, spin, onUpdate } = useMoments();
+  const { data, setData, error } = usePolling<MatchCenterResponse>(path, interval, onUpdate);
   // null = not picked yet: before kickoff open on Preview, or Lineup once it's announced;
   // after full time open on Community Ratings when it's switched on.
   const [picked, setTab] = useState<Tab | null>(null);
   // Inline in the feed (phone or desktop): Reddit forbids scrolling here, so show a fixed,
   // non-scrolling view plus an "open full match centre" button. The expanded view scrolls normally.
   const compact = useInline();
+
+  // Have the big crests ready before full time.
+  const live = data?.card.state === 'in' && data.features.startEndAnimations;
+  const crestIds = live ? `${data.card.home.id},${data.card.away.id}` : '';
+  useEffect(() => {
+    if (crestIds) crestIds.split(',').forEach(loadCrest);
+  }, [crestIds]);
 
   if (!data) return <Notice>{error ?? 'Loading match…'}</Notice>;
   const { card } = data;
@@ -68,7 +105,7 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
     // match centre scrolls as one page with the tab bar pinned, so tabs get the full height.
     <div className={`h-full ${compact ? 'flex flex-col' : 'overflow-y-auto'}`}>
       {/* Score header */}
-      <header className="relative overflow-hidden px-3 py-1.5 text-white">
+      <header ref={header} className="relative overflow-hidden px-3 py-1.5 text-white">
         <BannerBackdrop home={card.home} away={card.away} />
         <div className="relative mb-1 flex items-center justify-between text-[11px] opacity-90">
           {props.onBack ? (
@@ -87,15 +124,33 @@ export function MatchCenter(props: { eventId: string; leagueSlug: string; onBack
           {card.state === 'pre' ? (
             <KickoffInfo kickoff={card.kickoff} venue={data.venue} />
           ) : (
-            <ScoreOrTime card={card} big />
+            <div className="relative">
+              <ScoreOrTime card={card} big />
+              {spin && (
+                <div data-k="info" className="absolute left-1/2 top-1/2 w-32 -translate-x-1/2 -translate-y-1/2">
+                  <KickoffInfo kickoff={card.kickoff} venue={data.venue} />
+                </div>
+              )}
+            </div>
           )}
           <TeamCol team={card.away} />
         </div>
         {card.state === 'pre' && <Countdown kickoff={card.kickoff} />}
-        {card.state !== 'pre' && data.venue && (
-          <p className="relative mt-1 text-center text-[11px] opacity-80 [text-shadow:0_1px_3px_rgba(0,0,0,.7)]">
-            {data.venue}
-          </p>
+        {card.state !== 'pre' && (
+          <div className="relative">
+            {spin && (
+              <div className="absolute inset-x-0 top-0">
+                <CountdownBar secs={3} />
+              </div>
+            )}
+            <div data-k="row">
+              {data.venue && (
+                <p className="pt-1 text-center text-[11px] opacity-80 [text-shadow:0_1px_3px_rgba(0,0,0,.7)]">
+                  {data.venue}
+                </p>
+              )}
+            </div>
+          </div>
         )}
         {/* Skipped on the pre-match post itself while its only link would be to itself. */}
         {(card.state !== 'pre' || props.onBack || card.threads.match) && (
@@ -374,8 +429,13 @@ function Countdown({ kickoff }: { kickoff: string }) {
 
   const secs = Math.ceil((new Date(kickoff).getTime() - now) / 1000);
   if (secs <= 0) {
-    return <p className="relative mt-1.5 rounded-lg bg-lfc py-2 text-center text-sm font-bold">Kick-off any moment</p>;
+    return <p className="relative mt-1.5 rounded-lg bg-lfc py-3 text-center text-sm font-bold">Kick-off any moment</p>;
   }
+  return <CountdownBar secs={secs} />;
+}
+
+/** The countdown's four red boxes. At kick-off this is the bar that spins into the score (anim/play.ts). */
+function CountdownBar({ secs }: { secs: number }) {
   const units: [number, string][] = [
     [Math.floor(secs / 86_400), 'days'],
     [Math.floor((secs % 86_400) / 3600), 'hours'],
@@ -383,7 +443,12 @@ function Countdown({ kickoff }: { kickoff: string }) {
     [secs % 60, 'secs'],
   ];
   return (
-    <div role="timer" aria-label="Time to kick-off" className="relative mt-1.5 grid grid-cols-4 gap-1.5">
+    <div
+      data-k="bar"
+      role="timer"
+      aria-label="Time to kick-off"
+      className="relative mx-auto mt-1.5 grid grid-cols-4 gap-1.5"
+    >
       {units.map(([n, label]) => (
         <span key={label} className="flex flex-col items-center rounded-lg bg-lfc/90 py-1 shadow-md">
           <span className="text-xl font-extrabold leading-6 tabular-nums">{String(n).padStart(2, '0')}</span>

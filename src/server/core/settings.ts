@@ -180,6 +180,25 @@ const SECTIONS: Section[] = [
       },
     ],
   },
+  {
+    label: '10. Animations (in the match centre)',
+    helpText: 'Short, and only seen by people who have the match open when it happens.',
+    settings: [
+      {
+        type: 'switch',
+        key: 'goalAnimations',
+        label: 'Goals',
+        helpText: 'A ball hits the net when either side scores. Bigger for a Liverpool goal.',
+      },
+      {
+        type: 'switch',
+        key: 'startEndAnimations',
+        label: 'Match start and end',
+        helpText:
+          "The countdown spins into the score at kick-off. The winner's crest shows at full time, with confetti if it's Liverpool.",
+      },
+    ],
+  },
 ];
 
 const ALL_SETTINGS = SECTIONS.flatMap((s) => s.settings);

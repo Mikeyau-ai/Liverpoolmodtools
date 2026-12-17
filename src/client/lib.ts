@@ -74,25 +74,37 @@ export async function apiFetch<T>(path: string, body?: unknown): Promise<T> {
 
 /**
  * Loads `path` and refreshes it every `intervalMs(data)` ms — so live matches
- * can poll every 20s and quiet ones every few minutes.
+ * can poll every 20s and quiet ones every few minutes. `onUpdate` gets each refresh with the one
+ * before it, unless that was a while ago (phone locked, say): what changed is then old news.
  */
-export function usePolling<T>(path: string, intervalMs: (data: T | null) => number) {
+export function usePolling<T>(
+  path: string,
+  intervalMs: (data: T | null) => number,
+  onUpdate?: (before: T, after: T) => void
+) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Keep the latest interval rule without restarting the polling loop.
+  // Keep the latest interval rule and callback without restarting the polling loop.
   const intervalRef = useRef(intervalMs);
+  const onUpdateRef = useRef(onUpdate);
   useEffect(() => {
     intervalRef.current = intervalMs;
+    onUpdateRef.current = onUpdate;
   });
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
     let latest: T | null = null;
+    let loadedAt = 0;
     const tick = async () => {
       try {
+        const before = latest;
+        const recent = Date.now() - loadedAt < 60_000;
         latest = await apiFetch<T>(path);
+        loadedAt = Date.now();
         if (!cancelled) {
+          if (before && recent) onUpdateRef.current?.(before, latest);
           setData(latest);
           setError(null);
         }

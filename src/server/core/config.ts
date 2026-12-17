@@ -85,6 +85,10 @@ export type DashboardConfig = {
   scorePredictor: boolean;
   /** Show the league table tab in the match centre. */
   leagueTable: boolean;
+  /** Play a ball-in-the-net animation over the match centre when a goal goes in. */
+  goalAnimations: boolean;
+  /** Spin the countdown into the score at kick-off, and show the winner's crest at full time. */
+  startEndAnimations: boolean;
   templates: Record<ThreadKind, Template>;
 };
 
@@ -113,6 +117,8 @@ export const DEFAULT_CONFIG: DashboardConfig = {
   communityRatings: true,
   scorePredictor: false,
   leagueTable: true,
+  goalAnimations: true,
+  startEndAnimations: true,
   templates: DEFAULT_TEMPLATES,
 };
 

@@ -78,20 +78,20 @@ export function LivePill({ label = 'LIVE' }: { label?: string }) {
   );
 }
 
-/** Centre column of a card: score when started, kickoff time before. */
+/** Centre column of a card: score when started, kickoff time before. data-k marks what moves at kick-off (anim/play.ts). */
 export function ScoreOrTime({ card, big = false }: { card: MatchCard; big?: boolean }) {
   const started = card.state !== 'pre';
   const scoreCls = big ? 'text-3xl' : 'text-lg';
   return (
     <div className="flex min-w-[72px] flex-col items-center">
       {started ? (
-        <span className={`${scoreCls} font-extrabold tabular-nums`}>
+        <span data-k="score" className={`${scoreCls} font-extrabold tabular-nums`}>
           {card.home.score || 0} – {card.away.score || 0}
         </span>
       ) : (
         <span className={`${big ? 'text-xl' : 'text-base'} font-bold tabular-nums`}>{fmtTime(card.kickoff)}</span>
       )}
-      <span className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+      <span data-k="clock" className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
         {card.state === 'in' ? <LivePill label={card.statusDetail || 'LIVE'} /> : card.statusDetail || fmtDate(card.kickoff)}
       </span>
     </div>
