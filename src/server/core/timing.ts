@@ -18,7 +18,10 @@ export const REMINDER_LEAD = 5 * MIN;
 export const VOTING_LOCK = 5 * MIN;
 
 /** Gap between live match-thread updates (score block, goal comments). */
-export const LIVE_INTERVAL = 2 * MIN;
+export const LIVE_INTERVAL = MIN / 2;
+
+/** The post-match thread's pin is taken off this long after the thread goes up. */
+export const UNPIN_AFTER = 6 * HOUR;
 
 /**
  * Job slots: the pre-match and match threads, the full-time poll (which posts the

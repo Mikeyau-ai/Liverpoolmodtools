@@ -11,6 +11,7 @@ import {
   postThread,
   runMatchdayCheck,
   sendReminders,
+  unpinThread,
 } from './matchday.ts';
 import { fakeMatch, inWorld, jobList, type World } from './testkit.ts';
 
@@ -34,7 +35,11 @@ async function runNext(w: World, kind?: string): Promise<string> {
   assert.ok(job, `no ${kind ?? ''} job queued`);
   w.jobs.splice(w.jobs.indexOf(job), 1);
   if (job.runAt.getTime() > Date.now()) w.setNow(job.runAt.toISOString());
-  const { eventId, kind: slot, token } = job.data;
+  const { eventId, kind: slot, token, postId, goes } = job.data;
+  if (job.name === 'unpin-thread') {
+    await unpinThread(postId!, goes);
+    return job.name;
+  }
   if (slot === 'poll') await pollForFullTime(eventId, token);
   else if (slot === 'remind') await sendReminders(eventId, token);
   else if (slot === 'live') await liveUpdate(eventId, token);
@@ -74,7 +79,7 @@ test('a normal match day: every job queued once, each thread posted once', () =>
     m.home.score = '2';
     await runNext(w, 'poll');
     await runNext(w, 'live'); // final score, then the chain stops
-    assert.deepEqual(jobList(w), []);
+    assert.deepEqual(jobList(w), ['unpin-thread@2026-10-31T22:46']);
     assert.deepEqual(
       w.posts.map((p) => p.title.split(':')[0]!.split(' |')[0]),
       ['Pre-Match Thread', 'Match Thread', 'Post-Match Thread']
@@ -360,6 +365,25 @@ test('an assist added later is not commented as a new goal', () =>
     m.goals = [{ minute: "10'", players: ['Salah', 'Wirtz'] }];
     await runNext(w, 'live');
     assert.equal(w.posts[1]!.comments.length, 1);
+  }));
+
+test('a goal is commented once, when ESPN names the scorer, or at full time if it never does', () =>
+  inWorld(START, async (w) => {
+    await settings({ goalComments: true });
+    const m = fakeMatch();
+    w.matches.push(m);
+    await runMatchdayCheck();
+    await runNext(w, 'pre');
+    await runNext(w, 'match');
+    Object.assign(m, { state: 'in', goals: [{ minute: "10'", players: [] }] });
+    await runNext(w, 'live');
+    assert.equal(w.posts[1]!.comments.length, 0);
+    m.goals = [{ minute: "10'", players: ['Salah'] }, { minute: "60'", players: [] }];
+    await runNext(w, 'live');
+    assert.equal(w.posts[1]!.comments.length, 1);
+    Object.assign(m, { state: 'post', completed: true, status: 'STATUS_FULL_TIME' });
+    await runNext(w, 'live');
+    assert.equal(w.posts[1]!.comments.length, 2);
   }));
 
 test('competition switched off: no threads, but picks are scored and reminders sent', () =>
@@ -849,6 +873,45 @@ test('failing to unpin does not stop the new thread being pinned', () =>
     await runNext(w, 'match');
     assert.deepEqual(w.pins, [w.posts[0]!.id, w.posts[1]!.id]);
     assert.ok((await getLog()).some((l) => /unpin/i.test(JSON.stringify(l))));
+  }));
+
+test('the post-match thread is unpinned 6 hours after it goes up', () =>
+  inWorld(START, async (w) => {
+    w.pins = ['mods-post'];
+    await playThreads(w, () => undefined);
+    const up = w.posts.at(-1)!;
+    await runMatchdayCheck(true); // re-planning the fixture must not lose the unpin
+    w.jobs = w.jobs.filter((j) => j.name === 'unpin-thread');
+    assert.equal(w.jobs.length, 1);
+    assert.deepEqual(w.pins, ['mods-post', up.id]);
+    await runNext(w);
+    assert.equal(Date.now() - up.at, 6 * 3_600_000);
+    assert.deepEqual(w.pins, ['mods-post']);
+    assert.deepEqual(w.jobs, []);
+  }));
+
+test('a timed unpin that fails is tried again, then gives up', () =>
+  inWorld(START, async (w) => {
+    await playThreads(w, () => undefined);
+    w.jobs = w.jobs.filter((j) => j.name === 'unpin-thread');
+    w.unpinDown = true;
+    await runNext(w);
+    w.unpinDown = false;
+    await runNext(w);
+    assert.deepEqual(w.pins, []);
+
+    w.pins = [w.posts.at(-1)!.id];
+    w.unpinDown = true;
+    await unpinThread(w.pins[0]!);
+    while (w.jobs.length) await runNext(w);
+    assert.equal(w.pins.length, 1);
+  }));
+
+test('no timed unpin when the app does not pin the post-match thread', () =>
+  inWorld(START, async (w) => {
+    await settings({ stickyPostMatchThread: false });
+    await playThreads(w, () => undefined);
+    assert.ok(!w.jobs.some((j) => j.name === 'unpin-thread'));
   }));
 
 test('posting again moves the pin to the replacement', () =>

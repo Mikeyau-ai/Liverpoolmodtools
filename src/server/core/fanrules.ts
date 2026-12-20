@@ -56,7 +56,7 @@ export function liveBlock(m: MatchDetails): string {
   const goals = m.goals.length ? m.goals.map(line).join(' · ') : 'None yet';
   const lines = [head, '', `**Goals:** ${goals}`];
   if (m.redCards.length) lines.push(`  \n**Red cards:** ${m.redCards.map(line).join(' · ')}`);
-  lines.push('', m.completed ? '_Final score._' : '_Updated automatically every couple of minutes._', '', '---', '');
+  lines.push('', m.completed ? '_Final score._' : '_Updated automatically every 30 seconds. Refresh to see the latest._', '', '---', '');
   return lines.join('\n');
 }
 

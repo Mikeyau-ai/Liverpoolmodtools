@@ -7,7 +7,7 @@ Mod tools for r/LiverpoolFC. Automatically posts pre-match, match and post-match
 - **Matchday check** (cron, every 6h, plus on install/upgrade and from the mod menu): reads Liverpool's upcoming fixtures from ESPN and, for any match inside the posting window, schedules:
   - **Pre-match thread**: at a set UK time the day before (default 7am), or X hours before kickoff
   - **Match thread**: X minutes before kickoff (default 60, so lineups are usually out). Optionally stickied. Comments on every post the app makes sort by New (one Dashboard toggle).
-  - **Post-match thread**: polls ESPN every 3 min from 105 min after kickoff and posts as soon as the match is marked complete (FT / AET / pens). Optionally unstickies the match thread and stickies the post-match thread.
+  - **Post-match thread**: polls ESPN every minute from 105 min after kickoff and posts as soon as the match is marked complete (FT / AET / pens). Optionally unstickies the match thread and stickies the post-match thread, which is unstickied again 6 hours after it goes up.
 - **Men's and women's teams**: each side has a master on/off switch, its own pre-match / match / post-match switches, and a switch per competition (Premier League, Champions League, FA Cup, League Cup, WSL, etc., plus "other" for friendlies). The women's side is off by default; its threads say "Liverpool Women".
 - If ESPN moves the kickoff, jobs are cancelled and rescheduled on the next check. Each job also checks ESPN again just before it acts, so nothing goes out for a match that has since been postponed, cancelled or moved. A changed kickoff is only acted on once ESPN has given it for 5 minutes, as it can be wrong for a moment; if ESPN stays wrong for much longer than that, threads can go out late or be missed (use Post now). A match moved to another UK date (12+ hours) gets a fresh set of threads; if it moves back, the first set still counts.
 - If ESPN or Reddit fails when a thread is due, it is tried again after 2, 5, 10 and 20 minutes, then every 30 minutes three more times. Before retrying, the app looks for a post Reddit created despite the error, so a retry doesn't post twice.
@@ -15,7 +15,7 @@ Mod tools for r/LiverpoolFC. Automatically posts pre-match, match and post-match
 
 ## Live scoreboard (interactive post)
 
-Created from **LFC Mod Tools → Create scoreboard post**. Shows upcoming fixtures and the last 5 results (all competitions) with team crests. Live matches refresh every 20s, otherwise every 5 min. Tapping a match opens the **match centre**:
+Created from **LFC Mod Tools → Create scoreboard post**. Shows upcoming fixtures and the last 5 results (all competitions) with team crests. Live matches refresh every 10s (from 5 min before kick-off), otherwise every 5 min. Tapping a match opens the **match centre**:
 
 - Score header with crests, venue and links to the app's pre-match, match and post-match threads; a countdown before kick-off
 - **Who wins?** poll (one vote per user, closes 5 min before kickoff), or the **score predictor** when it's switched on
@@ -30,7 +30,7 @@ Each thread type can be an **interactive card** (this match centre) or a **text 
 
 | Switch | Default | What it does |
 |---|---|---|
-| Live score in the text match thread | On | Every 2 min from kick-off, writes a "🔴 LIVE 1-0 (67')" block with goals and red cards at the top of a **text** match thread. Stops at full time with the final score. |
+| Live score in the text match thread | On | Every 30s from kick-off, writes a "🔴 LIVE 1-0 (67')" block with goals and red cards at the top of a **text** match thread. Stops at full time with the final score. |
 | Comment each goal and red card | Off | The app comments "⚽ GOAL! 34' Salah for Liverpool" in the match thread, once per event. |
 | Lock the match thread at full time | Off | Locks it when ESPN marks the match finished, so talk moves to the post-match thread. |
 

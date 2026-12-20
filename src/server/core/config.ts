@@ -73,7 +73,7 @@ export type DashboardConfig = {
   interactivePreMatchThread: boolean;
   /** Post the post-match thread as an interactive card (result, Community Ratings) instead of a text post. */
   interactivePostMatchThread: boolean;
-  /** Edit the text match thread every couple of minutes with the live score, goals and red cards. */
+  /** Edit the text match thread every 30 seconds with the live score, goals and red cards. */
   liveThreadUpdates: boolean;
   /** The app comments each goal and red card in the match thread. */
   goalComments: boolean;

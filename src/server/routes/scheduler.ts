@@ -7,6 +7,7 @@ import {
   postThread,
   runMatchdayCheck,
   sendReminders,
+  unpinThread,
 } from '../core/matchday.ts';
 import type { ThreadKind } from '../core/templates.ts';
 
@@ -62,6 +63,19 @@ schedulerRoutes.post('/send-reminders', async (c) => {
       await sendReminders(data.eventId, data.token);
     } catch (err) {
       await log(`Reminders FAILED for ${data.eventId}: ${String(err)}`);
+    }
+  }
+  return c.json<TaskResponse>({ status: 'ok' }, 200);
+});
+
+/** One-off: take the pin off a post-match thread some hours after it went up. */
+schedulerRoutes.post('/unpin-thread', async (c) => {
+  const { data } = await c.req.json<TaskRequest<{ postId: string; goes?: number }>>();
+  if (data?.postId) {
+    try {
+      await unpinThread(data.postId, data.goes);
+    } catch (err) {
+      await log(`Unpinning FAILED for ${data.postId}: ${String(err)}`);
     }
   }
   return c.json<TaskResponse>({ status: 'ok' }, 200);

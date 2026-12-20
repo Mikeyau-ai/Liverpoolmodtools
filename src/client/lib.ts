@@ -74,7 +74,7 @@ export async function apiFetch<T>(path: string, body?: unknown): Promise<T> {
 
 /**
  * Loads `path` and refreshes it every `intervalMs(data)` ms — so live matches
- * can poll every 20s and quiet ones every few minutes. `onUpdate` gets each refresh with the one
+ * can poll every 10s and quiet ones every few minutes. `onUpdate` gets each refresh with the one
  * before it, unless that was a while ago (phone locked, say): what changed is then old news.
  */
 export function usePolling<T>(
@@ -121,6 +121,16 @@ export function usePolling<T>(
   }, [path]);
 
   return { data, setData, error };
+}
+
+/** Gap between refreshes while a match is live or about to start. */
+export const LIVE_REFRESH = 10_000;
+
+/** True from 5 minutes before kick-off until it starts. Late starts are covered for half an hour. */
+export function startingSoon(card: MatchCard): boolean {
+  // Minutes until kick-off (negative once it's due).
+  const mins = (Date.parse(card.kickoff) - Date.now()) / 60_000;
+  return card.state === 'pre' && mins < 5 && mins > -30;
 }
 
 /** "Sat 1 Nov" in the viewer's own time zone. */

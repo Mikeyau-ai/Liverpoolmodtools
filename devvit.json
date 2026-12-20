@@ -54,6 +54,9 @@
       },
       "live-update": {
         "endpoint": "/internal/scheduler/live-update"
+      },
+      "unpin-thread": {
+        "endpoint": "/internal/scheduler/unpin-thread"
       }
     }
   },

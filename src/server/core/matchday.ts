@@ -3,7 +3,7 @@
  * and the jobs that post, update and follow up each thread. What is queued or
  * posted for a fixture is kept by lifecycle.ts.
  */
-import { context, reddit, redis } from '@devvit/web/server';
+import { context, reddit, redis, scheduler } from '@devvit/web/server';
 import { getConfig, type DashboardConfig } from './config.ts';
 import {
   getMatchDetails,
@@ -44,10 +44,13 @@ import {
   type RunningJob,
 } from './lifecycle.ts';
 import { KIND_LABEL, renderThread, type ThreadKind } from './templates.ts';
-import { LIVE_INTERVAL, MIN, POLL_GIVE_UP_AFTER } from './timing.ts';
+import { LIVE_INTERVAL, MIN, POLL_GIVE_UP_AFTER, UNPIN_AFTER } from './timing.ts';
 
 /** Gap between full-time checks once polling has started. */
-const POLL_INTERVAL = 3 * MIN;
+const POLL_INTERVAL = MIN;
+
+/** Waits between goes when a timed unpin fails. */
+const UNPIN_RETRY_DELAYS = [5 * MIN, 30 * MIN, 120 * MIN];
 
 const LOG_KEY = 'lfc:log';
 
@@ -390,9 +393,36 @@ export async function postThread(
     post: config.stickyPostMatchThread,
   }[kind];
   if (pin) await tidy('pinning', () => post.sticky());
+  // No later thread takes over this pin, so it comes off on a timer.
+  if (pin && kind === 'post') {
+    await tidy('scheduling the unpin', () =>
+      scheduleUnpin(post.id, new Date(Date.now() + UNPIN_AFTER))
+    );
+  }
 
   await log(`${label}: posted ${url}${opts.manual ? ' (manual)' : ''}`);
   return { ok: true, message: `Posted ${label}`, url };
+}
+
+/**
+ * Queues a timed unpin. Kept apart from the fixture's own jobs, so re-planning
+ * the fixture can't cancel it. `goes` = failed tries so far.
+ */
+const scheduleUnpin = (postId: string, runAt: Date, goes = 0) =>
+  scheduler.runJob({ name: 'unpin-thread', runAt, data: { postId, goes } });
+
+/** Takes the pin off a thread, if it still has one. Tries again later if Reddit fails. */
+export async function unpinThread(postId: string, goes = 0): Promise<void> {
+  try {
+    const post = await reddit.getPostById(postId as `t3_${string}`);
+    if (!post.stickied) return;
+    await post.unsticky();
+    await log(`Unpinned "${post.title}"`);
+  } catch (err) {
+    const delay = UNPIN_RETRY_DELAYS[goes];
+    await log(`Unpinning ${postId} FAILED: ${String(err)}${delay ? ' (trying again later)' : ''}`);
+    if (delay) await scheduleUnpin(postId, new Date(Date.now() + delay), goes + 1);
+  }
 }
 
 /**
@@ -458,7 +488,7 @@ async function onFullTime(state: MatchState, home: number, away: number): Promis
 }
 
 /**
- * Live match-thread updater, every couple of minutes from kickoff to full time:
+ * Live match-thread updater, every 30 seconds from kickoff to full time:
  * writes the live score block into a text match thread and comments new goals
  * and red cards. Does nothing for parts that are switched off.
  */
@@ -502,6 +532,9 @@ export async function liveUpdate(eventId: string, token?: string): Promise<void>
     // One comment per new goal / red card.
     if (post && config.goalComments) {
       for (const e of [...details.goals, ...details.redCards]) {
+        // ESPN can list a goal before its scorer. Wait for the name: it is part of the key, so
+        // commenting now would mean a second comment once it arrives.
+        if (!e.players[0] && !finished) continue;
         const key = eventKey(e);
         const claimed = await claimComment(state, key).catch((err) => {
           console.warn('goal comment claim failed', err);

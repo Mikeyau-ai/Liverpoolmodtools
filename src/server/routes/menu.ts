@@ -400,7 +400,7 @@ async function openHelp(): Promise<UiResponse> {
               '• The day before, 7am UK time unless you change it: pre-match thread (countdown, Who wins? poll, Remind me), pinned.',
               '• ~60 min before: match thread (lineups once announced), takes over the pin.',
               '• During the game: live score / goal comments, if switched on.',
-              '• A few minutes after full time: post-match thread takes over the pin, and Community Ratings open.',
+              '• A few minutes after full time: post-match thread takes over the pin for 6 hours, and Community Ratings open.',
               'Kick-off moved or match called off? The app checks again just before each post, so nothing goes up for the old time. A match moved to another day gets new threads.',
             ].join('\n')
           ),

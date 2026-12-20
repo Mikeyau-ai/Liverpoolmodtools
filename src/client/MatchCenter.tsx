@@ -19,7 +19,17 @@ import { formationRows } from '../shared/pitch.ts';
 import { formTotals } from '../shared/preview.ts';
 import { isLightColor, isLiverpool } from '../shared/teams.ts';
 import { loadCrest, playKickoff, playOverlay, type KickoffParts } from './anim/play.ts';
-import { apiFetch, fmtDate, fmtTime, KIND_ICON, openExpanded, useInline, usePolling } from './lib.ts';
+import {
+  apiFetch,
+  fmtDate,
+  fmtTime,
+  KIND_ICON,
+  LIVE_REFRESH,
+  openExpanded,
+  startingSoon,
+  useInline,
+  usePolling,
+} from './lib.ts';
 import { BannerBackdrop } from './Banner.tsx';
 import { Notice, ScoreOrTime, TeamBadge } from './ui.tsx';
 
@@ -38,14 +48,9 @@ function tabsFor(d: MatchCenterResponse): Tab[] {
 }
 
 
-/** Every 20s while live or about to start; otherwise every 2 minutes. */
-const interval = (d: MatchCenterResponse | null) => {
-  if (!d) return 120_000;
-  // Minutes until kick-off (negative once it's due). Late starts are covered for half an hour.
-  const mins = (Date.parse(d.card.kickoff) - Date.now()) / 60_000;
-  const startingSoon = d.card.state === 'pre' && mins < 5 && mins > -30;
-  return d.card.state === 'in' || startingSoon ? 20_000 : 120_000;
-};
+/** Every 10s while live or about to start; otherwise every 2 minutes. */
+const interval = (d: MatchCenterResponse | null) =>
+  d && (d.card.state === 'in' || startingSoon(d.card)) ? LIVE_REFRESH : 120_000;
 
 /**
  * Plays an animation when a refresh shows a goal, kick-off or full time. Goals and full time draw over the page.

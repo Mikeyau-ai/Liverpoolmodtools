@@ -1,10 +1,11 @@
 /** Scoreboard view: live/upcoming fixtures and recent results. */
 import type { MatchCard, ScoreboardResponse } from '../shared/api.ts';
-import { openExpanded, useInline, usePolling } from './lib.ts';
+import { LIVE_REFRESH, openExpanded, startingSoon, useInline, usePolling } from './lib.ts';
 import { LivePill, MatchRow, Notice } from './ui.tsx';
 
-/** Live: 20s refresh (as Global Scoreboard); otherwise every 5 minutes. */
-const interval = (d: ScoreboardResponse | null) => (d?.anyLive ? 20_000 : 300_000);
+/** Every 10s while a match is live or about to start; otherwise every 5 minutes. */
+const interval = (d: ScoreboardResponse | null) =>
+  d?.anyLive || d?.upcoming.some(startingSoon) ? LIVE_REFRESH : 300_000;
 
 export function Scoreboard({ onOpen }: { onOpen: (card: MatchCard) => void }) {
   const { data, error } = usePolling<ScoreboardResponse>('/scoreboard', interval);

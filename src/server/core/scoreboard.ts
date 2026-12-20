@@ -31,8 +31,8 @@ type Loose = any;
 /** Competitions whose result lists we merge for "recent results" (ESPN has no all-comps results feed). */
 const RESULT_LEAGUES = ['eng.1', 'uefa.champions', 'uefa.europa', 'eng.fa', 'eng.league_cup', 'eng.charity'];
 
-/** Seconds to cache match-centre data; ESPN itself only refreshes about every 10s. */
-const LIVE_TTL = 10;
+/** Seconds to cache match-centre data, shared by all viewers. 5 is the lowest Devvit allows. */
+const LIVE_TTL = 5;
 /** Seconds to cache fixture/result lists. */
 const LIST_TTL = 300;
 
@@ -88,7 +88,7 @@ async function getResultCards(): Promise<MatchCard[]> {
   );
 }
 
-/** Raw summary → everything in the match centre except per-user fields, cached ~10s. */
+/** Raw summary → everything in the match centre except per-user fields, cached ~5s. */
 async function getSharedCenter(eventId: string, leagueSlug: string): Promise<SharedCenter> {
   return cache(
     async () => {

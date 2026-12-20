@@ -120,7 +120,7 @@ const SECTIONS: Section[] = [
         type: 'switch',
         key: 'stickyPostMatchThread',
         label: 'Pin (sticky) the post-match thread',
-        helpText: 'Keeps it at the top after the game.',
+        helpText: 'Keeps it at the top for 6 hours after it goes up, then unpins it.',
       },
       {
         type: 'switch',
@@ -138,7 +138,7 @@ const SECTIONS: Section[] = [
         key: 'liveThreadUpdates',
         label: 'Live score in the text match thread',
         helpText:
-          'Every couple of minutes the app writes the score, goals and red cards at the top. Only for text match threads (cards are live already).',
+          'Every 30 seconds the app writes the score, goals and red cards at the top. Only for text match threads (cards are live already).',
       },
       {
         type: 'switch',

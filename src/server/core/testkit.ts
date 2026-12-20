@@ -22,7 +22,7 @@ export type FakeMatch = {
 };
 
 /** One job waiting in the fake scheduler. */
-export type FakeJob = { id: string; name: string; runAt: Date; data: { eventId: string; kind: string; token?: string } };
+export type FakeJob = { id: string; name: string; runAt: Date; data: { eventId: string; kind: string; token?: string; postId?: string; goes?: number } };
 
 /** A Liverpool v Chelsea league match, with any fields overridden. */
 export const fakeMatch = (over: Partial<FakeMatch> = {}): FakeMatch => ({
@@ -285,4 +285,4 @@ export async function inWorld(now: string, body: (w: World) => Promise<void>): P
 export const jobList = (w: World): string[] =>
   [...w.jobs]
     .sort((a, b) => a.runAt.getTime() - b.runAt.getTime())
-    .map((j) => `${j.data.kind}@${j.runAt.toISOString().slice(0, 16)}`);
+    .map((j) => `${j.data.kind ?? j.name}@${j.runAt.toISOString().slice(0, 16)}`);
