@@ -370,7 +370,7 @@ function PreMatchBar(props: {
 
 /** Two 0–9 steppers and a Predict button for the exact-score predictor. */
 function ScorePicker(props: { home: string; away: string; disabled: boolean; onSubmit: (pick: string) => void }) {
-  const [h, setH] = useState(1);
+  const [h, setH] = useState(0);
   const [a, setA] = useState(0);
   /** One side's −/number/+ stepper. */
   const stepper = (label: string, n: number, set: (n: number) => void) => (
