@@ -58,12 +58,13 @@ export function handedOverMatch(): MatchCard | null {
   }
 }
 
-/** GET/POST JSON against our own server's /api routes. */
-export async function apiFetch<T>(path: string, body?: unknown): Promise<T> {
+/** GET/POST JSON against our own server's /api routes. `signal` can cancel the request. */
+export async function apiFetch<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { 'Content-Type': 'application/json' },
     ...(body !== undefined && { body: JSON.stringify(body) }),
+    ...(signal && { signal }),
   });
   const data = (await res.json()) as T | ApiError;
   if (!res.ok || (data as ApiError).type === 'error') {
@@ -72,10 +73,14 @@ export async function apiFetch<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
+/** Give up on a refresh after this long: one that never answered would otherwise stop all later ones. */
+const REFRESH_TIMEOUT = 15_000;
+
 /**
  * Loads `path` and refreshes it every `intervalMs(data)` ms — so live matches
  * can poll every 10s and quiet ones every few minutes. `onUpdate` gets each refresh with the one
  * before it, unless that was a while ago (phone locked, say): what changed is then old news.
+ * Coming back to the page refreshes straight away, as phones pause the timer while it's hidden.
  */
 export function usePolling<T>(
   path: string,
@@ -98,10 +103,11 @@ export function usePolling<T>(
     let latest: T | null = null;
     let loadedAt = 0;
     const tick = async () => {
+      timer = undefined;
       try {
         const before = latest;
         const recent = Date.now() - loadedAt < 60_000;
-        latest = await apiFetch<T>(path);
+        latest = await apiFetch<T>(path, undefined, AbortSignal.timeout(REFRESH_TIMEOUT));
         loadedAt = Date.now();
         if (!cancelled) {
           if (before && recent) onUpdateRef.current?.(before, latest);
@@ -113,10 +119,18 @@ export function usePolling<T>(
       }
       if (!cancelled) timer = setTimeout(() => void tick(), intervalRef.current(latest));
     };
+    /** Skips the wait when the page is shown again. No timer means a refresh is already under way. */
+    const onVisible = () => {
+      if (document.hidden || timer === undefined) return;
+      clearTimeout(timer);
+      void tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     void tick();
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [path]);
 
